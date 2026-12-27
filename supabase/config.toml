@@ -1,0 +1,8 @@
+project_id = "vandana-chitti"
+
+[functions.manage-accounts]
+enabled = true
+entrypoint = "./functions/manage-accounts/index.ts"
+# This function verifies the caller JWT with auth.getUser() and checks the live
+# admin allowlist itself. Preserve the setting used by the existing deployment.
+verify_jwt = false

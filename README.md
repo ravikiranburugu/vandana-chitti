@@ -4,6 +4,10 @@ Admin workspace for chit groups, members/seats, collections, lifting, payouts, r
 
 Includes admin-created staff and member **email/password** logins. Members see only their own seats, payments and pending amounts. All roles can change their passwords. **Existing installations that already applied the staff/member migration must follow the [member email upgrade](docs/member-email-upgrade.md): run only the new email migration, redeploy the account-management function, then publish the frontend.** A Cloudflare redeploy alone does not install Supabase changes.
 
+## Automatic function deployment
+
+Follow the [one-time GitHub Actions setup](docs/github-actions-setup.md): save your working Supabase deployment token as the repository Actions secret `SUPABASE_ACCESS_TOKEN`, then push to `main`. The included workflow checks the app and function code before deploying Edge Functions to the existing chit project. No repeated local Supabase deployment commands are needed. Database migrations and Supabase runtime secrets remain separate; email/password login is unchanged.
+
 ## Local development
 
 Use Node 22.18+ (Node 24 LTS recommended) and npm.

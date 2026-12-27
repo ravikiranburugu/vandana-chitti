@@ -26,6 +26,8 @@ Brand-new projects must apply all three migrations in order: `001_chitti.sql`, `
 
 ## Redeploy the backend and frontend
 
+Preferred ongoing workflow: complete the [one-time GitHub Actions setup](github-actions-setup.md). Subsequent pushes to `main` deploy functions automatically after checks, using the stored repository secret. The PowerShell procedure below remains a manual fallback. Apply the required database migration first; Actions does not apply hosted SQL migrations.
+
 Use the deployment token that successfully accessed the chit project explicitly for each deployment. The earlier secure deployment flow removes its temporary token afterward; a plain deploy command can otherwise reuse a saved CLI login scoped to a different project. The following prompt hides the token and avoids writing it into command history:
 
 ```powershell
