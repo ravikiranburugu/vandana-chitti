@@ -1,2 +1,69 @@
-# vandana-chitti
-This is chitti repository for managing. 
+# Vandana Chitti
+
+Admin workspace for chit groups, members/seats, collections, lifting, payouts, receipts, arrears, cash reconciliation, and history.
+
+## Local development
+
+Use Node 22.18+ (Node 24 LTS recommended) and npm.
+
+```powershell
+npm ci
+Copy-Item .env.example .env
+npm run dev
+```
+
+Without environment configuration, login stays disabled and the fictional, read-only sample workspace is available. No demo data is written to Supabase. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to enable real login. Never put a service-role key or database password in a VITE variable.
+
+```powershell
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run preview
+```
+
+## Database and admin setup
+
+1. Create a new Supabase **Free** project. Do not apply this initial migration to an existing application database.
+2. Apply `supabase/migrations/001_chitti.sql` using the Supabase SQL editor or migration tooling.
+3. Disable public sign-ups in Auth settings. Create/invite an administrator in Auth and use a strong password. Configure Auth rate limits and the exact site/recovery redirect URL.
+4. Add the Auth user's actual UUID to the admin allowlist using the SQL editor:
+
+```sql
+insert into public.admins(user_id) values ('YOUR-ACTUAL-AUTH-USER-UUID');
+```
+
+5. Configure the public frontend variables and restart/rebuild. Sign in as the admin. An authenticated account without an allowlist entry cannot access business records.
+6. Verify password recovery/email delivery with the configured email provider. Free/default email service limits must be checked before use.
+
+Sessions are kept in memory and require signing in after refresh. This is a single-business workspace; all approved administrators share access.
+
+## Operating workflow
+
+1. Add members. The same member may own multiple seats.
+2. Create a draft group with 10/20/30 seats and ₹1/₹2/₹5 lakh value. Enter contribution rates and every payout explicitly, or use the labelled ₹1 lakh/20-seat sample preset.
+3. Open the group, add all seats, review schedule, and activate. Membership and contribution rates then lock.
+4. Choose recipients in month order. Each seat lifts once. Selection is permanent in this release and changes the seat contribution starting in that month.
+5. Record actual collections (including partial payments), payouts, expenses/commission paid, and opening/additional funding. Actual payments may be late; the schedule remains the 5th–10th for collections and the 10th for payout. Overpayments and future-dated actual transactions are rejected.
+6. Print collection receipts, inspect member ledgers/arrears, and export CSV or all records as JSON. Corrections use a reversal plus a replacement entry.
+7. Complete only after all seats have lifted and every due/payout is settled. Completed groups are read-only.
+
+Cash balance is collections + funding − payouts − expenses. It is not earned profit and does not remove future obligations.
+
+## Zero-cost deployment target
+
+Cloudflare Pages: connect this repository, set build command `npm run build`, output folder `dist`, and build Node version 24. Use the included free `pages.dev` subdomain. Set both VITE variables in the build environment. `public/_headers` supplies security headers in the production output. Vercel Hobby is unsuitable for this commercial application under its personal/non-commercial restriction.
+
+Supabase Free supplies database/auth within its quotas; it may pause after low activity and does not include automatic managed backups. Keep both services on free plans and do not enable paid upgrades. Free service policies/quotas can change and zero cost cannot guarantee uninterrupted service.
+
+No site, database, or administrator has been provisioned or deployed by this repository change.
+
+## Backup and recovery
+
+Use Reports → Export all records for a readable snapshot and CSV exports for reconciliation. These exports contain private data; store them securely. They are **not** a database restore format.
+
+Before live use, set up regular PostgreSQL backups using Supabase's documented database export/CLI process and test a restore into a separate project. Keep Auth/admin recovery arrangements separately; business table JSON does not back up passwords or hosted Auth configuration. No one-click restore/import is implemented.
+
+## Verification and limitations
+
+Tests cover calculation boundaries and run the migration/commands in a real local PostgreSQL engine (PGlite), with Supabase Auth identities simulated. This does not verify hosted Auth, email, remote database configuration, or deployed headers. See [architecture](docs/architecture.md), [requirements](docs/requirements-plan.md), and [verification/security review](docs/verification.md) for implementation decisions and release blockers.
