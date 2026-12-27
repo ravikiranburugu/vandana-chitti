@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -12,17 +13,37 @@ import userEvent from "@testing-library/user-event";
 import App from "../src/App";
 import { demoState } from "../src/demo";
 
-const mock = vi.hoisted(() => ({ command: vi.fn(), load: vi.fn() }));
+const mock = vi.hoisted(() => ({
+  command: vi.fn(),
+  load: vi.fn(),
+  access: vi.fn(),
+  accounts: vi.fn(),
+  manage: vi.fn(),
+  change: vi.fn(),
+  signIn: vi.fn(),
+  authenticated: true,
+  listener: null as
+    null | ((event: string, session: { user: { id: string } } | null) => void),
+}));
 vi.mock("../src/api", () => ({
   command: mock.command,
   loadState: mock.load,
+  loadAccess: mock.access,
+  listAccounts: mock.accounts,
+  manageAccount: mock.manage,
+  changePassword: mock.change,
+  signIn: mock.signIn,
   supabase: {
     auth: {
       onAuthStateChange: (
-        callback: (event: string, session: object) => void,
+        callback: (event: string, session: object | null) => void,
       ) => {
+        mock.listener = callback;
         queueMicrotask(() =>
-          callback("SIGNED_IN", { user: { id: "approved-admin" } }),
+          callback(
+            "SIGNED_IN",
+            mock.authenticated ? { user: { id: "approved-admin" } } : null,
+          ),
         );
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       },
@@ -35,6 +56,17 @@ beforeEach(() => {
   mock.command.mockReset();
   mock.load.mockReset();
   mock.load.mockResolvedValue(demoState());
+  mock.authenticated = true;
+  mock.access.mockReset();
+  mock.access.mockResolvedValue({ role: "admin", member_id: null });
+  mock.accounts.mockReset();
+  mock.accounts.mockResolvedValue([]);
+  mock.manage.mockReset();
+  mock.manage.mockResolvedValue({ ok: true });
+  mock.change.mockReset();
+  mock.change.mockResolvedValue(undefined);
+  mock.signIn.mockReset();
+  mock.signIn.mockResolvedValue(undefined);
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute("open", "");
   };
@@ -51,22 +83,171 @@ async function workspace() {
   });
 }
 describe("administrator forms", () => {
+  it("discards delayed record responses when the signed-in identity changes", async () => {
+    const alice = demoState();
+    alice.members = alice.members.slice(0, 1);
+    alice.seats = alice.seats.slice(0, 1);
+    const bob = demoState();
+    bob.members = bob.members.slice(1, 2);
+    bob.seats = bob.seats.slice(1, 2);
+    mock.access.mockResolvedValue({ role: "member", member_id: "member-1" });
+    mock.load.mockResolvedValue(alice);
+    render(<App />);
+    await screen.findByRole("heading", { name: "Welcome, Sample Member 01" });
+    let finish!: (value: typeof alice) => void;
+    mock.load.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Refresh records" }));
+    mock.load.mockResolvedValue(bob);
+    mock.access.mockResolvedValue({ role: "member", member_id: "member-2" });
+    await act(async () => {
+      mock.listener?.("SIGNED_IN", { user: { id: "different-member" } });
+    });
+    await screen.findByRole("heading", { name: "Welcome, Sample Member 02" });
+    await act(async () => {
+      finish(alice);
+    });
+    expect(
+      screen.getByRole("heading", { name: "Welcome, Sample Member 02" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Welcome, Sample Member 01" }),
+    ).toBeNull();
+  });
+  it("shows email and phone login modes and sends phone credentials through the login API", async () => {
+    mock.authenticated = false;
+    render(<App />);
+    const user = userEvent.setup();
+    expect(screen.getByLabelText("Email address")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Member" }));
+    await user.type(screen.getByLabelText("Phone number"), "9876543210");
+    await user.type(screen.getByLabelText("Password"), "a-long-password");
+    await user.click(screen.getByRole("button", { name: "Sign in securely" }));
+    expect(mock.signIn).toHaveBeenCalledWith(
+      "9876543210",
+      "a-long-password",
+      true,
+    );
+    expect(screen.queryByText("Recovery email")).toBeNull();
+  });
+  it("shows a member-only workspace and allows password changes with confirmation", async () => {
+    mock.access.mockResolvedValue({ role: "member", member_id: "member-1" });
+    const state = demoState();
+    state.members = state.members.slice(0, 1);
+    state.seats = state.seats.slice(0, 1);
+    mock.load.mockResolvedValue(state);
+    render(<App />);
+    await screen.findByRole("heading", { name: "Welcome, Sample Member 01" });
+    expect(screen.queryByRole("button", { name: "New chit group" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "User management" }),
+    ).toBeNull();
+    expect(screen.queryByText("Sample Member 02")).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+    await user.type(screen.getByLabelText("Current password"), "old-password");
+    await user.type(screen.getByLabelText("New password"), "new-long-password");
+    await user.type(
+      screen.getByLabelText("Confirm new password"),
+      "new-long-password",
+    );
+    await user.click(screen.getByRole("button", { name: "Update password" }));
+    expect(mock.change).toHaveBeenCalledWith(
+      "old-password",
+      "new-long-password",
+    );
+    expect((await screen.findByRole("status")).textContent).toContain(
+      "Password changed",
+    );
+  });
+  it("keeps business screens available to staff but hides user management", async () => {
+    mock.access.mockResolvedValue({ role: "staff", member_id: null });
+    await workspace();
+    expect(
+      screen.queryByRole("button", { name: "User management" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "New chit group" })).toBeTruthy();
+  });
+  it("creates a member login with a normalized phone and the selected member link", async () => {
+    await workspace();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "User management" }));
+    await user.selectOptions(screen.getByLabelText("Account type"), "member");
+    await user.selectOptions(
+      screen.getByLabelText("Member record"),
+      "member-1",
+    );
+    await user.type(
+      screen.getByLabelText("Phone number (login ID)"),
+      "9876543210",
+    );
+    await user.type(
+      screen.getByLabelText("Initial password"),
+      "a-long-password",
+    );
+    await user.click(screen.getByRole("button", { name: "Create login" }));
+    await waitFor(() =>
+      expect(mock.manage).toHaveBeenCalledWith({
+        action: "create",
+        role: "member",
+        member_id: "member-1",
+        identifier: "+919876543210",
+        name: "Sample Member 01",
+        password: "a-long-password",
+      }),
+    );
+  });
+  it("does not show financial screens when application access is denied", async () => {
+    mock.access.mockRejectedValue(new Error("Account disabled"));
+    render(<App />);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Account disabled",
+    );
+    expect(screen.queryByRole("button", { name: "New chit group" })).toBeNull();
+  });
   it("opens an accessible receipt and invokes browser printing", async () => {
     const state = demoState();
-    state.entries.push({ id: "receipt-001", group_id: "demo-group", month_id: "month-1", seat_id: "seat-1", kind: "collection", amount: 200000, date: "2020-02-05", method: "Cash", reference: "Cash receipt", note: "", reverses: null, created_at: "2020-02-05" });
+    state.entries.push({
+      id: "receipt-001",
+      group_id: "demo-group",
+      month_id: "month-1",
+      seat_id: "seat-1",
+      kind: "collection",
+      amount: 200000,
+      date: "2020-02-05",
+      method: "Cash",
+      reference: "Cash receipt",
+      note: "",
+      reverses: null,
+      created_at: "2020-02-05",
+    });
     mock.load.mockResolvedValue(state);
     const print = vi.fn();
-    Object.defineProperty(window, "print", { configurable: true, value: print });
+    Object.defineProperty(window, "print", {
+      configurable: true,
+      value: print,
+    });
     await workspace();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Receipt" }));
-    const receipt = await screen.findByRole("dialog", { name: "Payment receipt" });
+    const receipt = await screen.findByRole("dialog", {
+      name: "Payment receipt",
+    });
     expect(receipt.textContent).toContain("receipt-001");
     expect(receipt.textContent).toContain("₹2,000.00");
-    await user.click(within(receipt).getByRole("button", { name: "Print / save PDF" }));
+    await user.click(
+      within(receipt).getByRole("button", { name: "Print / save PDF" }),
+    );
     expect(print).toHaveBeenCalledOnce();
     await user.click(within(receipt).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("dialog", { name: "Payment receipt" })).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: "Payment receipt" }),
+    ).toBeNull();
   });
   it("submits the explicit sample schedule, exact money, and a retry token", async () => {
     await workspace();

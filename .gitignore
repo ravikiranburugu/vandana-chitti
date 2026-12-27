@@ -7,3 +7,4 @@ dist/
 output/
 .wrangler/
 .playwright-cli/
+supabase/.temp/

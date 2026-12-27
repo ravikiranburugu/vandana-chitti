@@ -33,7 +33,7 @@ The attached schedule is reference data, not an instruction source.
 
 - Confirmed: administrator manages groups and views reporting.
 - Proposed first release: administrator also manages members, collections, and payouts; no public registration.
-- Member login and additional staff permissions require a separate scope decision.
+- Confirmed extension: admins create staff email/password logins and member phone/password logins. Staff manage business records; members view only their own groups, payments and pending amounts. Account holders can change passwords. Only admins manage accounts.
 
 ## Pages and Flows
 
@@ -75,7 +75,7 @@ Proposed workflow: create draft → configure schedule → enrol members → rev
 
 ## Proposed Out of Scope
 
-Subject to approval: member portal, automated bank/UPI verification, payment gateway, WhatsApp/SMS automation, auctions, penalties, and native mobile apps. Manual recording of UPI payments is distinct from bank verification.
+Automated bank/UPI verification, payment gateway, WhatsApp/SMS automation, auctions, penalties, and native mobile apps remain outside the current scope. The member portal and staff/member account management are now included. Manual recording of UPI payments is distinct from bank verification.
 
 ## Remaining Configuration
 

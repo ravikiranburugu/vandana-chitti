@@ -41,10 +41,22 @@ The application is prepared for configuration and review, not approved for live 
 
 - Free infrastructure can pause or hit quotas; availability is not guaranteed.
 - No MFA user flow, one-click restore, bank reconciliation API, or automatic email reminders are implemented.
-- All approved administrators share one workspace. No separate staff/member permissions or multiple-business isolation is claimed.
+- The staff/member upgrade adds separate permissions within this one-business workspace. Multiple-business isolation is not claimed. See staff-member-setup.md for required hosted checks.
 - Lift selection is permanent in this release; correcting it requires a reviewed database change. Do not use unverified records to trial the workflow.
 - Full snapshot loading is appropriate only for an initial small workspace. Pagination/server aggregates should precede large-scale use.
 
 ## Approval gate and next handoff
 
 No production release or high-risk exception is approved by these local checks. Configure the free services and finish the hosted/recovery checks before actual business use. Next handoff is deployment setup and hosted verification.
+
+## Staff/member upgrade review
+
+Scope: additive migration `20261227082514_staff_member_access.sql`, native phone/email credential handling, current-password change, admin account-management UI, member-only UI, and the Supabase Edge Function. The backend uses live database role links, never user-editable Auth metadata. No production deployment was performed.
+
+Verified locally at this stage: 42 tests across six files, covering the previous business rules plus preservation of existing admin/data during upgrade, staff writes, staff privilege-escalation denial, member read isolation through both direct SQL/RLS and RPC, cross-member group/seat/entry isolation, multi-seat access, immediate database denial for disabled accounts with unchanged JWTs, server-only account linking, phone normalization, credential type selection, current-password verification, account creation/reset/access toggling, restricted CORS, rollback of newly created Auth users on link failure, role-specific screens, and discarding delayed responses after an account switch. Lint, TypeScript, production build, and Deno typechecking of the actual runtime adapter passed. Browser checks covered the real email/phone login mode switch and a member-component fixture at 390px; document width remained 390px. The fixture does not claim a hosted authenticated session was tested. An observed missing favicon was fixed.
+
+Password changes pass `current_password` to Supabase and reauthenticate first. Enable the hosted Auth setting requiring the current password if available. No passwords are included in database request/audit records, response payloads, or logs. The function is deployed with gateway JWT verification disabled because it independently verifies the user token with Auth and checks the database admin allowlist on every request.
+
+Account creation crosses Auth and PostgreSQL APIs. Failed linking triggers cleanup of the new Auth user only. Cleanup failure and post-reset audit failure return explicit partial-failure errors; production administrators must reconcile these before retrying. This limitation is documented rather than represented as an atomic operation across services.
+
+Remaining release blockers: actual hosted native phone/password provider setup, server function configuration/deployment, exact allowed Cloudflare origin, hosted account creation/password-change checks, and production cross-member/disabled-account tests. No hosted Supabase security advisor was run because no remote project was selected for modification; PostgreSQL permission tests verify local enforcement but do not replace a hosted advisor scan. No paid SMS provider is configured or required by the implemented admin-confirmed credential flow; provider behavior still needs verification on the hosted project.

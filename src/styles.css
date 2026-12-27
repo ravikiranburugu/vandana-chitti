@@ -1,3 +1,43 @@
+.login-options {
+  display: flex;
+  gap: 10px;
+  margin: 18px 0;
+}
+.login-options button {
+  flex: 1;
+}
+.account-form {
+  padding: 24px;
+  max-width: 550px;
+}
+.member-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 24px 36px;
+  background: #193d34;
+  color: #fff;
+}
+.member-header .brand > div > span {
+  color: #bad0c2;
+}
+.member-shell .content {
+  max-width: 1350px;
+}
+@media (max-width: 650px) {
+  .member-header {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px;
+  }
+  .account-form {
+    padding: 18px;
+  }
+  .member-shell .stat-value {
+    font-size: 19px;
+  }
+}
 :root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: #203b36;

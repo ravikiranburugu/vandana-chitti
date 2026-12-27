@@ -18,7 +18,11 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { command, loadState, supabase } from "./api";
+import { command, loadAccess, loadState, signIn, supabase } from "./api";
+import type { Access } from "./identity";
+import AccountManagement from "./AccountManagement";
+import MemberPortal from "./MemberPortal";
+import PasswordPanel from "./PasswordPanel";
 import {
   arrears,
   cash,
@@ -36,7 +40,14 @@ import type { Entry, Group, State } from "./domain";
 import { demoState } from "./demo";
 import PayoutReport from "./PayoutReport";
 
-type View = "dashboard" | "groups" | "members" | "reports" | "history";
+type View =
+  | "dashboard"
+  | "groups"
+  | "members"
+  | "reports"
+  | "history"
+  | "accounts"
+  | "password";
 type Modal =
   | "group"
   | "member"
@@ -87,7 +98,12 @@ function Badge({
 
 export default function App() {
   const [state, setState] = useState<State>(emptyState);
-  const [session, setSession] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const session = !!sessionId;
+  const identity = useRef<string | null>(null);
+  const authEpoch = useRef(0);
+  const [access, setAccess] = useState<Access | null>(null);
+  const [memberLogin, setMemberLogin] = useState(false);
   const [demo, setDemo] = useState(false);
   const [view, setView] = useState<View>("dashboard");
   const [selected, setSelected] = useState("");
@@ -109,49 +125,75 @@ export default function App() {
   const locked = useRef(false);
   const retry = useRef<{ signature: string; id: string } | null>(null);
   const refresh = useCallback(async () => {
+    const epoch = authEpoch.current;
     setLoading(true);
     try {
-      setState(await loadState());
+      const [nextAccess, nextState] = await Promise.all([
+        loadAccess(),
+        loadState(),
+      ]);
+      if (epoch !== authEpoch.current) return;
+      setAccess(nextAccess);
+      setState(nextState);
       setError("");
     } catch (e) {
+      if (epoch !== authEpoch.current) return;
       setError(errorText(e));
       setState(emptyState());
+      setAccess(null);
     } finally {
-      setLoading(false);
+      if (epoch === authEpoch.current) setLoading(false);
     }
   }, []);
   useEffect(() => {
     if (!supabase) return;
     const { data } = supabase.auth.onAuthStateChange((event, authSession) => {
-      setSession(!!authSession);
+      const nextIdentity = authSession?.user.id ?? null;
+      if (nextIdentity !== identity.current) {
+        identity.current = nextIdentity;
+        authEpoch.current++;
+        setState(emptyState());
+        setAccess(null);
+        setModal(null);
+        setReceipted(null);
+        setSelected("");
+        setView("dashboard");
+      }
+      setSessionId(nextIdentity);
       if (event === "PASSWORD_RECOVERY") setRecovering(true);
-      if (!authSession) setState(emptyState());
+      if (!authSession) {
+        setState(emptyState());
+        setAccess(null);
+      }
     });
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
-    if (!session || demo) return;
+    if (!sessionId || demo) return;
+    const epoch = authEpoch.current;
     let cancelled = false;
-    void loadState()
-      .then((data) => {
-        if (!cancelled) {
+    void Promise.all([loadAccess(), loadState()])
+      .then(([nextAccess, data]) => {
+        if (!cancelled && epoch === authEpoch.current) {
+          setAccess(nextAccess);
           setState(data);
           setError("");
         }
       })
       .catch((e) => {
-        if (!cancelled) {
+        if (!cancelled && epoch === authEpoch.current) {
           setError(errorText(e));
           setState(emptyState());
+          setAccess(null);
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && epoch === authEpoch.current) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [session, demo]);
+  }, [sessionId, demo]);
   useEffect(() => {
     if (modal) dialog.current?.showModal();
     else dialog.current?.close();
@@ -309,13 +351,17 @@ export default function App() {
     setError("");
     const data = new FormData(event.currentTarget);
     try {
-      const result = recovering
-        ? await supabase.auth.updateUser({ password: field(data, "password") })
-        : await supabase.auth.signInWithPassword({
-            email: field(data, "email"),
-            password: field(data, "password"),
-          });
-      if (result.error) throw result.error;
+      if (recovering) {
+        const result = await supabase.auth.updateUser({
+          password: field(data, "password"),
+        });
+        if (result.error) throw result.error;
+      } else
+        await signIn(
+          field(data, "identifier"),
+          field(data, "password"),
+          memberLogin,
+        );
       setRecovering(false);
     } catch (e) {
       setError(errorText(e));
@@ -479,8 +525,10 @@ export default function App() {
             <h2>{recovering ? "Set a new password" : "Welcome back"}</h2>
             <p className="muted">
               {recovering
-                ? "Choose a strong password for your admin account."
-                : "Sign in to your admin workspace."}
+                ? "Choose a strong password for your account."
+                : memberLogin
+                  ? "Sign in with your phone number and password."
+                  : "Admin and staff: sign in with your email and password."}
             </p>
             {!supabase && (
               <div className="callout">
@@ -498,15 +546,45 @@ export default function App() {
                 {notice}
               </div>
             )}
+            {!recovering && (
+              <div
+                className="login-options"
+                role="group"
+                aria-label="Login type"
+              >
+                <button
+                  type="button"
+                  className={!memberLogin ? "primary" : "secondary"}
+                  onClick={() => {
+                    setMemberLogin(false);
+                    setError("");
+                  }}
+                >
+                  Admin / staff
+                </button>
+                <button
+                  type="button"
+                  className={memberLogin ? "primary" : "secondary"}
+                  onClick={() => {
+                    setMemberLogin(true);
+                    setError("");
+                  }}
+                >
+                  Member
+                </button>
+              </div>
+            )}
             <form onSubmit={authenticate}>
               {!recovering && (
-                <Label name="Email address">
+                <Label name={memberLogin ? "Phone number" : "Email address"}>
                   <input
-                    type="email"
-                    name="email"
+                    type={memberLogin ? "tel" : "email"}
+                    name="identifier"
                     autoComplete="username"
                     required
-                    placeholder="you@example.com"
+                    placeholder={
+                      memberLogin ? "+91 phone number" : "you@example.com"
+                    }
                   />
                 </Label>
               )}
@@ -532,20 +610,27 @@ export default function App() {
             </form>
             {!recovering && (
               <>
-                <details>
-                  <summary>Forgot password?</summary>
-                  <form onSubmit={resetPassword}>
-                    <Label name="Recovery email">
-                      <input type="email" name="email" required />
-                    </Label>
-                    <button
-                      className="secondary full"
-                      disabled={busy || !supabase}
-                    >
-                      Send recovery email
-                    </button>
-                  </form>
-                </details>
+                {memberLogin ? (
+                  <p className="fine">
+                    Forgot your password? Contact the administrator for a
+                    password reset. SMS recovery is not used.
+                  </p>
+                ) : (
+                  <details>
+                    <summary>Forgot password?</summary>
+                    <form onSubmit={resetPassword}>
+                      <Label name="Recovery email">
+                        <input type="email" name="email" required />
+                      </Label>
+                      <button
+                        className="secondary full"
+                        disabled={busy || !supabase}
+                      >
+                        Send recovery email
+                      </button>
+                    </form>
+                  </details>
+                )}
                 <div className="divider">OR EXPLORE FIRST</div>
                 <button
                   className="secondary full"
@@ -559,7 +644,8 @@ export default function App() {
                   View sample workspace <ArrowRight size={16} />
                 </button>
                 <p className="fine">
-                  Admin access is invite-only. No public registration.
+                  Accounts are created by the administrator. No public
+                  registration.
                 </p>
               </>
             )}
@@ -568,12 +654,59 @@ export default function App() {
       </div>
     );
 
+  async function logout() {
+    authEpoch.current++;
+    identity.current = null;
+    setSessionId(null);
+    setAccess(null);
+    setState(emptyState());
+    setSelected("");
+    setView("dashboard");
+    setError("");
+    setModal(null);
+    setReceipted(null);
+    setNotice("");
+    if (supabase) await supabase.auth.signOut();
+  }
+  if (session && !demo && !access)
+    return (
+      <main className="content">
+        <h1>Checking account access</h1>
+        {error ? (
+          <div className="alert" role="alert">
+            {error}
+          </div>
+        ) : (
+          <p role="status">Loading your workspace…</p>
+        )}
+        <div className="heading-actions">
+          <button className="secondary" onClick={() => void refresh()}>
+            Retry
+          </button>
+          <button className="secondary" onClick={() => void logout()}>
+            Sign out
+          </button>
+        </div>
+      </main>
+    );
+  if (access?.role === "member" && !demo)
+    return (
+      <MemberPortal
+        state={state}
+        error={error}
+        onLogout={() => void logout()}
+        onRefresh={() => void refresh()}
+      />
+    );
+  const isAdmin = demo || access?.role === "admin";
   const titles: Record<View, string> = {
     dashboard: "Business overview",
     groups: group ? group.name : "Your chit groups",
     members: "Your members",
     reports: "Reports & reconciliation",
     history: "Activity history",
+    accounts: "User management",
+    password: "Account security",
   };
   return (
     <div className="app-shell">
@@ -612,6 +745,24 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <button
+          className={view === "password" ? "nav-item active" : "nav-item"}
+          disabled={demo}
+          onClick={() => setView("password")}
+        >
+          <ShieldCheck size={18} />
+          Change password
+        </button>
+        {isAdmin && (
+          <button
+            className={view === "accounts" ? "nav-item active" : "nav-item"}
+            disabled={demo}
+            onClick={() => setView("accounts")}
+          >
+            <Users size={18} />
+            User management
+          </button>
+        )}
         <div className="sidebar-bottom">
           <div className="help-box">
             <ShieldCheck size={20} />
@@ -624,12 +775,8 @@ export default function App() {
           <button
             className="nav-item"
             onClick={async () => {
-              if (supabase) await supabase.auth.signOut();
               setDemo(false);
-              setSession(false);
-              setState(emptyState());
-              setSelected("");
-              setError("");
+              await logout();
             }}
           >
             <LogOut size={17} />
@@ -638,8 +785,14 @@ export default function App() {
           <div className="profile">
             <span className="avatar">VA</span>
             <div>
-              Vandana Admin
-              <small>{demo ? "Sample workspace" : "Administrator"}</small>
+              Vandana workspace
+              <small>
+                {demo
+                  ? "Sample workspace"
+                  : isAdmin
+                    ? "Administrator"
+                    : "Staff"}
+              </small>
             </div>
             <span className="online-dot" />
           </div>
@@ -669,7 +822,7 @@ export default function App() {
             )}
             <span className="admin-chip">
               <ShieldCheck size={13} />
-              Admin
+              {isAdmin ? "Admin" : "Staff"}
             </span>
           </span>
         </header>
@@ -707,33 +860,37 @@ export default function App() {
               </p>
             </div>
             <div className="heading-actions">
-              {view === "dashboard" || view === "groups" ? (
-                <button
-                  className="primary"
-                  disabled={demo}
-                  onClick={() => {
-                    setCount(20);
-                    setSample(false);
-                    open("group");
-                  }}
-                >
-                  <Plus size={17} />
-                  New chit group
-                </button>
-              ) : view === "members" ? (
-                <button
-                  className="primary"
-                  disabled={demo}
-                  onClick={() => open("member")}
-                >
-                  <Plus size={17} />
-                  Add member
-                </button>
-              ) : (
-                <button className="secondary" onClick={exportEntries}>
-                  <Download size={16} />
-                  Export transactions
-                </button>
+              {view === "accounts" || view === "password" ? null : (
+                <>
+                  {view === "dashboard" || view === "groups" ? (
+                    <button
+                      className="primary"
+                      disabled={demo}
+                      onClick={() => {
+                        setCount(20);
+                        setSample(false);
+                        open("group");
+                      }}
+                    >
+                      <Plus size={17} />
+                      New chit group
+                    </button>
+                  ) : view === "members" ? (
+                    <button
+                      className="primary"
+                      disabled={demo}
+                      onClick={() => open("member")}
+                    >
+                      <Plus size={17} />
+                      Add member
+                    </button>
+                  ) : (
+                    <button className="secondary" onClick={exportEntries}>
+                      <Download size={16} />
+                      Export transactions
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -751,6 +908,10 @@ export default function App() {
             </div>
           )}
           {loading && <p role="status">Loading your workspace…</p>}
+          {view === "accounts" && isAdmin && (
+            <AccountManagement members={state.members} />
+          )}
+          {view === "password" && !demo && <PasswordPanel />}
           {view === "dashboard" && (
             <>
               <div className="stat-grid">
