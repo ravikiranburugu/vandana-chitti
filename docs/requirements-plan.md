@@ -33,7 +33,7 @@ The attached schedule is reference data, not an instruction source.
 
 - Confirmed: administrator manages groups and views reporting.
 - Proposed first release: administrator also manages members, collections, and payouts; no public registration.
-- Confirmed extension: admins create staff email/password logins and member phone/password logins. Staff manage business records; members view only their own groups, payments and pending amounts. Account holders can change passwords. Only admins manage accounts.
+- Confirmed extension, updated by the user: admins create staff and member email/password logins. Staff manage business records; members view only their own groups, payments and pending amounts. Account holders can change passwords. Only admins manage accounts. Phone numbers remain contact details, not login IDs.
 
 ## Pages and Flows
 

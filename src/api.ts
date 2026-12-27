@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { emptyState } from "./domain";
 import type { State } from "./domain";
-import { checkPassword, normalizePhone } from "./identity";
+import { checkPassword, normalizeEmail } from "./identity";
 import type { Access, Account } from "./identity";
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -31,7 +31,9 @@ export async function listAccounts(): Promise<Account[]> {
   if (!supabase) throw new Error("Database is not configured.");
   const { data, error } = await supabase
     .from("app_accounts")
-    .select("user_id,role,member_id,name,identifier,active,created_at")
+    .select(
+      "user_id,role,member_id,name,identifier,active,login_type,created_at",
+    )
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data as Account[];
@@ -52,15 +54,9 @@ export async function manageAccount(payload: Record<string, unknown>) {
   }
   return data;
 }
-export async function signIn(
-  identifier: string,
-  password: string,
-  member: boolean,
-) {
+export async function signIn(identifier: string, password: string) {
   if (!supabase) throw new Error("Database is not configured.");
-  const credentials = member
-    ? { phone: normalizePhone(identifier), password }
-    : { email: identifier.trim(), password };
+  const credentials = { email: normalizeEmail(identifier), password };
   const { error } = await supabase.auth.signInWithPassword(credentials);
   if (error)
     throw new Error("Unable to sign in. Check your login ID and password.");
@@ -71,13 +67,14 @@ export async function changePassword(current: string, password: string) {
   await loadAccess();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new Error("Please sign in again.");
-  const phone = data.user.phone ?? "";
-  const credentials = data.user.email
-    ? { email: data.user.email, password: current }
-    : {
-        phone: normalizePhone(phone.startsWith("+") ? phone : `+${phone}`),
-        password: current,
-      };
+  if (!data.user.email)
+    throw new Error(
+      "Ask the administrator to set your login email before changing your password.",
+    );
+  const credentials = {
+    email: normalizeEmail(data.user.email),
+    password: current,
+  };
   const { error: authError } =
     await supabase.auth.signInWithPassword(credentials);
   if (authError) throw new Error("Current password is incorrect.");

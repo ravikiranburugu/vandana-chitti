@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { listAccounts, manageAccount } from "./api";
-import { checkPassword, normalizePhone } from "./identity";
+import { checkPassword, normalizeEmail } from "./identity";
 import type { Account } from "./identity";
 import type { Member } from "./domain";
 const message = (e: unknown) =>
@@ -15,6 +15,7 @@ export default function AccountManagement({ members }: { members: Member[] }) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reset, setReset] = useState<Account | null>(null);
+  const [convert, setConvert] = useState<Account | null>(null);
   const lock = useRef(false);
   const refresh = useCallback(async () => {
     setAccounts(await listAccounts());
@@ -49,9 +50,19 @@ export default function AccountManagement({ members }: { members: Member[] }) {
     const form = event.currentTarget;
     const data = new FormData(form);
     try {
-      const password = String(data.get("password"));
-      checkPassword(password);
-      if (reset) {
+      const password = String(data.get("password") ?? "");
+      if (!convert) checkPassword(password);
+      if (convert) {
+        await operate({
+          action: "set_member_email",
+          user_id: convert.user_id,
+          identifier: normalizeEmail(String(data.get("identifier"))),
+        });
+        setConvert(null);
+        setNotice(
+          "Login email set. The member keeps their existing password, seats and payment history.",
+        );
+      } else if (reset) {
         await operate({
           action: "reset_password",
           user_id: reset.user_id,
@@ -62,10 +73,7 @@ export default function AccountManagement({ members }: { members: Member[] }) {
           "Password reset. Share the new password privately with the account holder.",
         );
       } else {
-        const identifier =
-          role === "member"
-            ? normalizePhone(String(data.get("identifier")))
-            : String(data.get("identifier")).trim().toLowerCase();
+        const identifier = normalizeEmail(String(data.get("identifier")));
         await operate({
           action: "create",
           role,
@@ -121,6 +129,12 @@ export default function AccountManagement({ members }: { members: Member[] }) {
         enable/disable access. Staff manage business records. Members can read
         only their own information.
       </div>
+      {accounts.some((a) => a.login_type === "legacy_phone") && (
+        <div className="callout">
+          Some existing member accounts still need a login email. Use “Set login
+          email” on each account before asking those members to sign in.
+        </div>
+      )}
       {error && (
         <div className="alert" role="alert">
           {error}
@@ -143,23 +157,34 @@ export default function AccountManagement({ members }: { members: Member[] }) {
       )}
       <section className="panel">
         <div className="panel-heading">
-          <h2>{reset ? `Reset password · ${reset.name}` : "Create a login"}</h2>
-          {reset && (
+          <h2>
+            {convert
+              ? `Set login email · ${convert.name}`
+              : reset
+                ? `Reset password · ${reset.name}`
+                : "Create a login"}
+          </h2>
+          {(reset || convert) && (
             <button
               className="text-button"
               disabled={busy}
-              onClick={() => setReset(null)}
+              onClick={() => {
+                setReset(null);
+                setConvert(null);
+              }}
             >
-              Cancel reset
+              Cancel
             </button>
           )}
         </div>
         <form
           className="account-form"
           onSubmit={submit}
-          key={reset?.user_id ?? "create"}
+          key={
+            convert ? `email-${convert.user_id}` : (reset?.user_id ?? "create")
+          }
         >
-          {!reset && (
+          {!reset && !convert && (
             <>
               <label className="field">
                 Account type
@@ -172,7 +197,7 @@ export default function AccountManagement({ members }: { members: Member[] }) {
                   }}
                 >
                   <option value="staff">Staff · email login</option>
-                  <option value="member">Member · phone login</option>
+                  <option value="member">Member · email login</option>
                 </select>
               </label>
               {role === "member" ? (
@@ -203,18 +228,11 @@ export default function AccountManagement({ members }: { members: Member[] }) {
                 </label>
               )}
               <label className="field">
-                {role === "member"
-                  ? "Phone number (login ID)"
-                  : "Email address (login ID)"}
+                Email address (login ID)
                 <input
                   name="identifier"
                   key={`${role}-${memberId}`}
-                  type={role === "member" ? "tel" : "email"}
-                  defaultValue={
-                    role === "member"
-                      ? members.find((m) => m.id === memberId)?.phone
-                      : ""
-                  }
+                  type="email"
                   required
                   autoComplete="off"
                   maxLength={254}
@@ -222,24 +240,44 @@ export default function AccountManagement({ members }: { members: Member[] }) {
               </label>
             </>
           )}
-          <label className="field">
-            {reset ? "New password" : "Initial password"}
-            <input
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={12}
-              maxLength={128}
-            />
-          </label>
+          {convert && (
+            <label className="field">
+              Member login email
+              <input
+                name="identifier"
+                type="email"
+                required
+                maxLength={254}
+                autoComplete="off"
+              />
+            </label>
+          )}
+          {!convert && (
+            <label className="field">
+              {reset ? "New password" : "Initial password"}
+              <input
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={12}
+                maxLength={128}
+              />
+            </label>
+          )}
           <p className="fine">
-            Phone numbers use a country code; 10-digit Indian numbers default to
-            +91. No SMS is sent. Passwords are never stored in business tables
-            or shown in the account list.
+            All accounts use email and password. Verify the email with the
+            account holder before saving. No invitation is sent. Passwords are
+            never stored in business tables or shown in the account list.
           </p>
           <button className="primary" disabled={busy || loading}>
-            {busy ? "Saving…" : reset ? "Reset password" : "Create login"}
+            {busy
+              ? "Saving…"
+              : convert
+                ? "Set login email"
+                : reset
+                  ? "Reset password"
+                  : "Create login"}
           </button>
         </form>
       </section>
@@ -267,16 +305,36 @@ export default function AccountManagement({ members }: { members: Member[] }) {
                 {accounts.map((account) => (
                   <tr key={account.user_id}>
                     <td>{account.name}</td>
-                    <td>{account.identifier}</td>
+                    <td>
+                      {account.identifier}
+                      {account.login_type === "legacy_phone" && (
+                        <small>Needs login email</small>
+                      )}
+                    </td>
                     <td>{account.role}</td>
                     <td>{account.active ? "Enabled" : "Disabled"}</td>
                     <td>
                       <div className="inline-actions">
+                        {account.login_type === "legacy_phone" && (
+                          <button
+                            className="text-button"
+                            disabled={busy}
+                            onClick={() => {
+                              setConvert(account);
+                              setReset(null);
+                              setError("");
+                              setNotice("");
+                            }}
+                          >
+                            Set login email
+                          </button>
+                        )}
                         <button
                           className="text-button"
                           disabled={busy}
                           onClick={() => {
                             setReset(account);
+                            setConvert(null);
                             setError("");
                             setNotice("");
                           }}

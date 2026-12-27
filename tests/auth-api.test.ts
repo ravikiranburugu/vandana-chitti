@@ -30,18 +30,22 @@ beforeEach(() => {
   });
   mock.getUser.mockReset();
   mock.getUser.mockResolvedValue({
-    data: { user: { id: "user", phone: "919876543210" } },
+    data: { user: { id: "user", email: "member@example.com" } },
     error: null,
   });
 });
 describe("native Auth credentials and password changes", () => {
-  it("uses native phone credentials for members and email credentials for staff", async () => {
-    await api.signIn("98765 43210", "member-password", true);
+  it('requires conversion before a legacy phone-only account can change its password',async()=>{
+    mock.getUser.mockResolvedValue({data:{user:{id:'user',phone:'919876543210'}},error:null});
+    await expect(api.changePassword('current-password','a-new-long-password')).rejects.toThrow('set your login email');expect(mock.login).not.toHaveBeenCalled();expect(mock.update).not.toHaveBeenCalled();
+  });
+  it("uses email credentials for both members and staff", async () => {
+    await api.signIn(" MEMBER@EXAMPLE.COM ", "member-password");
     expect(mock.login).toHaveBeenCalledWith({
-      phone: "+919876543210",
+      email: "member@example.com",
       password: "member-password",
     });
-    await api.signIn("staff@example.com", "staff-password", false);
+    await api.signIn("staff@example.com", "staff-password");
     expect(mock.login).toHaveBeenCalledWith({
       email: "staff@example.com",
       password: "staff-password",
@@ -49,7 +53,7 @@ describe("native Auth credentials and password changes", () => {
   });
   it("hides authentication error details and does not enumerate accounts", async () => {
     mock.login.mockResolvedValue({ error: { message: "No such account" } });
-    await expect(api.signIn("9876543210", "password", true)).rejects.toThrow(
+    await expect(api.signIn("member@example.com", "password")).rejects.toThrow(
       "Check your login ID and password",
     );
   });
@@ -57,7 +61,7 @@ describe("native Auth credentials and password changes", () => {
     await api.changePassword("current-password", "a-new-long-password");
     expect(mock.rpc).toHaveBeenCalledWith("current_access");
     expect(mock.login).toHaveBeenCalledWith({
-      phone: "+919876543210",
+      email: "member@example.com",
       password: "current-password",
     });
     expect(mock.update).toHaveBeenCalledWith({

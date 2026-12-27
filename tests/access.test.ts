@@ -138,6 +138,18 @@ beforeAll(async () => {
       identifier,
     ]);
   }
+  await db.exec(
+    "reset role; alter table auth.users add column email text, add column email_confirmed_at timestamptz;",
+  );
+  await db.exec(
+    readFileSync(
+      new URL(
+        "../supabase/migrations/20261227182127_member_email_login.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
   await login(ids.admin);
 }, 30000);
 afterAll(async () => {

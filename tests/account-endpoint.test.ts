@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accountHandler } from "../supabase/functions/manage-accounts/handler.ts";
 import type { Dependencies } from "../supabase/functions/manage-accounts/handler.ts";
-import { normalizePhone } from "../src/identity";
+import { normalizeEmail } from "../src/identity";
 const user = "00000000-0000-4000-8000-000000000001";
 const member = "00000000-0000-4000-8000-000000000002";
 let deps: Dependencies;
@@ -9,13 +9,22 @@ beforeEach(() => {
   deps = {
     authorize: vi.fn().mockResolvedValue(user),
     member: vi.fn().mockResolvedValue({ name: "Linked Member" }),
-    account: vi.fn().mockResolvedValue({ user_id: member }),
+    account: vi
+      .fn()
+      .mockResolvedValue({
+        user_id: member,
+        role: "member",
+        identifier: "+919876543210",
+        login_type: "legacy_phone",
+      }),
     create: vi.fn().mockResolvedValue(member),
     link: vi.fn().mockResolvedValue(undefined),
     remove: vi.fn().mockResolvedValue(undefined),
     reset: vi.fn().mockResolvedValue(undefined),
     recordReset: vi.fn().mockResolvedValue(undefined),
     active: vi.fn().mockResolvedValue(undefined),
+    setEmail: vi.fn().mockResolvedValue(undefined),
+    linkEmail: vi.fn().mockResolvedValue(undefined),
   };
 });
 function post(body: unknown, headers: Record<string, string> = {}) {
@@ -36,18 +45,105 @@ function post(body: unknown, headers: Record<string, string> = {}) {
 const invoke = (request: Request) =>
   accountHandler(deps, ["https://chitti.example.com"])(request);
 describe("trusted account-management endpoint", () => {
-  it("normalizes phone numbers consistently and rejects invalid ones", () => {
-    expect(normalizePhone("98765 43210")).toBe("+919876543210");
-    expect(normalizePhone("+1 (333) 444-5555")).toBe("+13334445555");
-    expect(() => normalizePhone("1234")).toThrow();
+  it("converts an existing member with the same user ID and leaves passwords untouched", async () => {
+    const response = await invoke(
+      post({
+        action: "set_member_email",
+        user_id: member,
+        identifier: " MEMBER@EXAMPLE.COM ",
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(deps.setEmail).toHaveBeenCalledWith(member, "member@example.com");
+    expect(deps.linkEmail).toHaveBeenCalledWith(
+      user,
+      member,
+      "member@example.com",
+    );
+    expect(deps.reset).not.toHaveBeenCalled();
+    expect(deps.create).not.toHaveBeenCalled();
+    expect(deps.remove).not.toHaveBeenCalled();
   });
-  it("creates native phone member accounts using the database member name", async () => {
+  it("reports a recoverable partial failure when Auth email updates but registry linking fails", async () => {
+    vi.mocked(deps.linkEmail).mockRejectedValue(
+      new Error("Database unavailable"),
+    );
+    const response = await invoke(
+      post({
+        action: "set_member_email",
+        user_id: member,
+        identifier: "member@example.com",
+      }),
+    );
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toContain("retry the same email");
+    expect(deps.remove).not.toHaveBeenCalled();
+  });
+  it("does not convert staff or change an already converted member to a different email", async () => {
+    vi.mocked(deps.account).mockResolvedValue({
+      user_id: member,
+      role: "staff",
+      identifier: "staff@example.com",
+      login_type: "email",
+    });
+    expect(
+      (
+        await invoke(
+          post({
+            action: "set_member_email",
+            user_id: member,
+            identifier: "new@example.com",
+          }),
+        )
+      ).status,
+    ).toBe(400);
+    vi.mocked(deps.account).mockResolvedValue({
+      user_id: member,
+      role: "member",
+      identifier: "member@example.com",
+      login_type: "email",
+    });
+    expect(
+      (
+        await invoke(
+          post({
+            action: "set_member_email",
+            user_id: member,
+            identifier: "member@example.com",
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await invoke(
+          post({
+            action: "set_member_email",
+            user_id: member,
+            identifier: "different@example.com",
+          }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(deps.setEmail).not.toHaveBeenCalled();
+  });
+  it("normalizes email addresses and rejects phone numbers or invalid emails", () => {
+    expect(normalizeEmail(" Member@Example.COM ")).toBe("member@example.com");
+    for (const value of [
+      "9876543210",
+      "+919876543210",
+      "member@",
+      "a b@example.com",
+    ])
+      expect(() => normalizeEmail(value)).toThrow();
+  });
+  it("creates email member accounts using the database member name", async () => {
     const response = await invoke(
       post({
         action: "create",
         role: "member",
         member_id: member,
-        identifier: "9876543210",
+        identifier: " MEMBER@EXAMPLE.COM ",
         name: "Untrusted",
         password: "a-long-password",
       }),
@@ -56,7 +152,7 @@ describe("trusted account-management endpoint", () => {
     expect(deps.create).toHaveBeenCalledWith(
       {
         name: "Linked Member",
-        identifier: "+919876543210",
+        identifier: "member@example.com",
         member_id: member,
         role: "member",
       },
@@ -133,7 +229,7 @@ describe("trusted account-management endpoint", () => {
         action: "create",
         role: "member",
         member_id: member,
-        identifier: "9876543210",
+        identifier: "member@example.com",
         password: "a-long-password",
       }),
     );
@@ -148,7 +244,7 @@ describe("trusted account-management endpoint", () => {
         action: "create",
         role: "member",
         member_id: member,
-        identifier: "9876543210",
+        identifier: "member@example.com",
         password: "a-long-password",
       }),
     );

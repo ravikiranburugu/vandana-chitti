@@ -103,7 +103,6 @@ export default function App() {
   const identity = useRef<string | null>(null);
   const authEpoch = useRef(0);
   const [access, setAccess] = useState<Access | null>(null);
-  const [memberLogin, setMemberLogin] = useState(false);
   const [demo, setDemo] = useState(false);
   const [view, setView] = useState<View>("dashboard");
   const [selected, setSelected] = useState("");
@@ -356,12 +355,7 @@ export default function App() {
           password: field(data, "password"),
         });
         if (result.error) throw result.error;
-      } else
-        await signIn(
-          field(data, "identifier"),
-          field(data, "password"),
-          memberLogin,
-        );
+      } else await signIn(field(data, "identifier"), field(data, "password"));
       setRecovering(false);
     } catch (e) {
       setError(errorText(e));
@@ -526,9 +520,7 @@ export default function App() {
             <p className="muted">
               {recovering
                 ? "Choose a strong password for your account."
-                : memberLogin
-                  ? "Sign in with your phone number and password."
-                  : "Admin and staff: sign in with your email and password."}
+                : "Sign in with your email and password. Your account determines your workspace."}
             </p>
             {!supabase && (
               <div className="callout">
@@ -546,45 +538,15 @@ export default function App() {
                 {notice}
               </div>
             )}
-            {!recovering && (
-              <div
-                className="login-options"
-                role="group"
-                aria-label="Login type"
-              >
-                <button
-                  type="button"
-                  className={!memberLogin ? "primary" : "secondary"}
-                  onClick={() => {
-                    setMemberLogin(false);
-                    setError("");
-                  }}
-                >
-                  Admin / staff
-                </button>
-                <button
-                  type="button"
-                  className={memberLogin ? "primary" : "secondary"}
-                  onClick={() => {
-                    setMemberLogin(true);
-                    setError("");
-                  }}
-                >
-                  Member
-                </button>
-              </div>
-            )}
             <form onSubmit={authenticate}>
               {!recovering && (
-                <Label name={memberLogin ? "Phone number" : "Email address"}>
+                <Label name="Email address">
                   <input
-                    type={memberLogin ? "tel" : "email"}
+                    type="email"
                     name="identifier"
                     autoComplete="username"
                     required
-                    placeholder={
-                      memberLogin ? "+91 phone number" : "you@example.com"
-                    }
+                    placeholder="you@example.com"
                   />
                 </Label>
               )}
@@ -610,27 +572,20 @@ export default function App() {
             </form>
             {!recovering && (
               <>
-                {memberLogin ? (
-                  <p className="fine">
-                    Forgot your password? Contact the administrator for a
-                    password reset. SMS recovery is not used.
-                  </p>
-                ) : (
-                  <details>
-                    <summary>Forgot password?</summary>
-                    <form onSubmit={resetPassword}>
-                      <Label name="Recovery email">
-                        <input type="email" name="email" required />
-                      </Label>
-                      <button
-                        className="secondary full"
-                        disabled={busy || !supabase}
-                      >
-                        Send recovery email
-                      </button>
-                    </form>
-                  </details>
-                )}
+                <details>
+                  <summary>Forgot password?</summary>
+                  <form onSubmit={resetPassword}>
+                    <Label name="Recovery email">
+                      <input type="email" name="email" required />
+                    </Label>
+                    <button
+                      className="secondary full"
+                      disabled={busy || !supabase}
+                    >
+                      Send recovery email
+                    </button>
+                  </form>
+                </details>
                 <div className="divider">OR EXPLORE FIRST</div>
                 <button
                   className="secondary full"

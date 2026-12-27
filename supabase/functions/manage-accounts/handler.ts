@@ -1,4 +1,4 @@
-import { checkPassword, normalizePhone } from "../_shared/identity.ts";
+import { checkPassword, normalizeEmail } from "../_shared/identity.ts";
 export type AccountInput = {
   role: "staff" | "member";
   member_id: string | null;
@@ -8,13 +8,22 @@ export type AccountInput = {
 export type Dependencies = {
   authorize: (token: string) => Promise<string | null>;
   member: (id: string) => Promise<{ name: string } | null>;
-  account: (id: string) => Promise<{ user_id: string } | null>;
+  account: (
+    id: string,
+  ) => Promise<{
+    user_id: string;
+    role: string;
+    identifier: string;
+    login_type: string;
+  } | null>;
   create: (input: AccountInput, password: string) => Promise<string>;
   link: (actor: string, id: string, input: AccountInput) => Promise<void>;
   remove: (id: string) => Promise<void>;
   reset: (id: string, password: string) => Promise<void>;
   recordReset: (id: string) => Promise<void>;
   active: (id: string, enabled: boolean) => Promise<void>;
+  setEmail: (id: string, email: string) => Promise<void>;
+  linkEmail: (actor: string, id: string, email: string) => Promise<void>;
 };
 const uuid = (value: unknown): value is string =>
   typeof value === "string" &&
@@ -74,6 +83,11 @@ export function accountHandler(deps: Dependencies, allowedOrigins: string[]) {
         }
         let name: string;
         let identifier: string;
+        try {
+          identifier = normalizeEmail(String(input.identifier ?? ""));
+        } catch (e) {
+          throw new InputError((e as Error).message);
+        }
         let member_id: string | null = null;
         if (input.role === "member") {
           if (!uuid(input.member_id))
@@ -82,22 +96,9 @@ export function accountHandler(deps: Dependencies, allowedOrigins: string[]) {
           if (!member) throw new InputError("Member record not found.");
           name = member.name;
           member_id = input.member_id;
-          try {
-            identifier = normalizePhone(String(input.identifier ?? ""));
-          } catch (e) {
-            throw new InputError((e as Error).message);
-          }
         } else {
           name = String(input.name ?? "").trim();
-          identifier = String(input.identifier ?? "")
-            .trim()
-            .toLowerCase();
-          if (
-            !name ||
-            name.length > 120 ||
-            identifier.length > 254 ||
-            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)
-          )
+          if (!name || name.length > 120)
             throw new InputError("Enter a staff name and valid email address.");
         }
         const account: AccountInput = {
@@ -127,8 +128,36 @@ export function accountHandler(deps: Dependencies, allowedOrigins: string[]) {
       }
       if (!uuid(input.user_id))
         throw new InputError("Choose a managed account.");
-      if (!(await deps.account(input.user_id)))
-        throw new InputError("Managed account not found.");
+      const managed = await deps.account(input.user_id);
+      if (!managed) throw new InputError("Managed account not found.");
+      if (input.action === "set_member_email") {
+        if (managed.role !== "member")
+          throw new InputError(
+            "Choose a member account that needs a login email.",
+          );
+        let email: string;
+        try {
+          email = normalizeEmail(String(input.identifier ?? ""));
+        } catch (e) {
+          throw new InputError((e as Error).message);
+        }
+        if (managed.login_type === "email") {
+          if (managed.identifier === email) return reply(200, { ok: true });
+          throw new InputError("This member already has an email login.");
+        }
+        if (managed.login_type !== "legacy_phone")
+          throw new InputError("This account cannot be converted.");
+        await deps.setEmail(input.user_id, email);
+        try {
+          await deps.linkEmail(actor, input.user_id, email);
+        } catch {
+          return reply(500, {
+            error:
+              "Email updated in Auth, but the account registry update could not be confirmed. Reload accounts and retry the same email; do not recreate or delete the member account.",
+          });
+        }
+        return reply(200, { ok: true });
+      }
       if (input.action === "set_active") {
         if (typeof input.active !== "boolean")
           throw new InputError("Choose an access status.");

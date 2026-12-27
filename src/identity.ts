@@ -9,9 +9,10 @@ export type Account = {
   name: string;
   identifier: string;
   active: boolean;
+  login_type: "email" | "legacy_phone";
   created_at: string;
 };
 export {
-  normalizePhone,
+  normalizeEmail,
   checkPassword,
 } from "../supabase/functions/_shared/identity.ts";

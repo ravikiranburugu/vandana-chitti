@@ -83,6 +83,40 @@ async function workspace() {
   });
 }
 describe("administrator forms", () => {
+  it("converts an existing phone account from User management without asking for a new password", async () => {
+    mock.accounts.mockResolvedValue([
+      {
+        user_id: "legacy-user",
+        role: "member",
+        member_id: "member-1",
+        name: "Sample Member 01",
+        identifier: "+919876543210",
+        login_type: "legacy_phone",
+        active: true,
+        created_at: "2026-01-01",
+      },
+    ]);
+    await workspace();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "User management" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Set login email" }),
+    );
+    await user.type(
+      screen.getByLabelText("Member login email"),
+      "Member@Example.com",
+    );
+    expect(screen.queryByLabelText("Initial password")).toBeNull();
+    const buttons = screen.getAllByRole("button", { name: "Set login email" });
+    await user.click(buttons[0]);
+    await waitFor(() =>
+      expect(mock.manage).toHaveBeenCalledWith({
+        action: "set_member_email",
+        user_id: "legacy-user",
+        identifier: "member@example.com",
+      }),
+    );
+  });
   it("discards delayed record responses when the signed-in identity changes", async () => {
     const alice = demoState();
     alice.members = alice.members.slice(0, 1);
@@ -119,21 +153,23 @@ describe("administrator forms", () => {
       screen.queryByRole("heading", { name: "Welcome, Sample Member 01" }),
     ).toBeNull();
   });
-  it("shows email and phone login modes and sends phone credentials through the login API", async () => {
+  it("uses one email login form for admins, staff and members", async () => {
     mock.authenticated = false;
     render(<App />);
     const user = userEvent.setup();
     expect(screen.getByLabelText("Email address")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Member" }));
-    await user.type(screen.getByLabelText("Phone number"), "9876543210");
+    expect(screen.queryByLabelText("Phone number")).toBeNull();
+    await user.type(
+      screen.getByLabelText("Email address"),
+      "member@example.com",
+    );
     await user.type(screen.getByLabelText("Password"), "a-long-password");
     await user.click(screen.getByRole("button", { name: "Sign in securely" }));
     expect(mock.signIn).toHaveBeenCalledWith(
-      "9876543210",
+      "member@example.com",
       "a-long-password",
-      true,
     );
-    expect(screen.queryByText("Recovery email")).toBeNull();
+    expect(screen.getByText("Forgot password?")).toBeTruthy();
   });
   it("shows a member-only workspace and allows password changes with confirmation", async () => {
     mock.access.mockResolvedValue({ role: "member", member_id: "member-1" });
@@ -173,7 +209,7 @@ describe("administrator forms", () => {
     ).toBeNull();
     expect(screen.getByRole("button", { name: "New chit group" })).toBeTruthy();
   });
-  it("creates a member login with a normalized phone and the selected member link", async () => {
+  it("creates a member login with a normalized email and the selected member link", async () => {
     await workspace();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "User management" }));
@@ -183,8 +219,8 @@ describe("administrator forms", () => {
       "member-1",
     );
     await user.type(
-      screen.getByLabelText("Phone number (login ID)"),
-      "9876543210",
+      screen.getByLabelText("Email address (login ID)"),
+      "Member@Example.com",
     );
     await user.type(
       screen.getByLabelText("Initial password"),
@@ -196,7 +232,7 @@ describe("administrator forms", () => {
         action: "create",
         role: "member",
         member_id: "member-1",
-        identifier: "+919876543210",
+        identifier: "member@example.com",
         name: "Sample Member 01",
         password: "a-long-password",
       }),

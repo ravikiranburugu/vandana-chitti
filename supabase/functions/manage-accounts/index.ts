@@ -45,19 +45,16 @@ Deno.serve(async (request: Request) => {
       async account(id) {
         const { data, error } = await caller
           .from("app_accounts")
-          .select("user_id")
+          .select("user_id,role,identifier,login_type")
           .eq("user_id", id)
           .maybeSingle();
         ensure(error);
         return data;
       },
       async create(input, password) {
-        const credentials =
-          input.role === "member"
-            ? { phone: input.identifier, phone_confirm: true }
-            : { email: input.identifier, email_confirm: true };
         const { data, error } = await service.auth.admin.createUser({
-          ...credentials,
+          email: input.identifier,
+          email_confirm: true,
           password,
         });
         ensure(error);
@@ -95,6 +92,21 @@ Deno.serve(async (request: Request) => {
         const { error } = await caller.rpc("set_account_active", {
           target: id,
           enabled,
+        });
+        ensure(error);
+      },
+      async setEmail(id, email) {
+        const { error } = await service.auth.admin.updateUserById(id, {
+          email,
+          email_confirm: true,
+        });
+        ensure(error);
+      },
+      async linkEmail(actor, id, email) {
+        const { error } = await service.rpc("convert_member_email", {
+          actor,
+          target: id,
+          login_email: email,
         });
         ensure(error);
       },

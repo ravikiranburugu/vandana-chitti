@@ -6,7 +6,7 @@
 | ------ | ------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Admin  | Existing email + password | Business management, create/reset/enable/disable staff and member accounts                                      |
 | Staff  | Email + password          | Same business operations as the existing admin workspace; cannot manage accounts or grant roles                 |
-| Member | Phone + password          | Read-only view of their own active/completed groups, seats, contributions, payouts, pending and overdue amounts |
+| Member | Email + password          | Read-only view of their own active/completed groups, seats, contributions, payouts, pending and overdue amounts |
 
 Existing `public.admins` entries continue to work. Administrators are still bootstrapped through Supabase; the app creates staff and member logins, not new administrators. One member account links to one existing member record and can view all seats held by that member. Draft groups are not exposed to members. Shared group schedules are visible, but other members' contact details, seats, transactions, lifting records and the business audit trail are not.
 
@@ -27,16 +27,16 @@ order by tablename;
 
 All business tables, including `app_accounts`, must have RLS enabled. Keep only `public` exposed in Data API settings; never add `private` to exposed schemas. The existing publishable frontend key and the two `VITE_SUPABASE_*` variables stay the same.
 
-## 2. Enable native phone/password authentication
+## 2. Use email/password authentication
 
 In Supabase Auth providers/settings:
 
 - Keep email/password login enabled for admins and staff.
-- Enable phone authentication for member phone/password login.
+- Keep email/password enabled for members too. Apply the [member email upgrade](member-email-upgrade.md) after the staff/member migration; it includes conversion steps for existing phone accounts.
 - Keep public sign-ups and anonymous sign-in disabled.
-- This application does not call sign-up, send SMS, or use phone OTP. Its server creates each phone account with `phone_confirm: true` after the admin verifies the identity offline. Do not enable paid SMS services for this flow. If the dashboard requires additional provider configuration, stop and verify the hosted provider behavior before enabling any paid service.
+- The server creates staff/member accounts with `email_confirm: true` after the admin verifies the email offline. No SMS or invitation is sent. Disable phone authentication after existing phone accounts have been converted.
 - Enable the Auth option requiring the current password when updating passwords, if offered. The app passes `current_password` and also reauthenticates before changing it. It never asks users to change their phone/email themselves.
-- Existing email recovery URL settings should point to the actual Cloudflare production URL. Members without email use admin-assisted password reset; there is no phone-based automated recovery.
+- Existing email recovery URLs should point to the Cloudflare production URL. All roles can use email recovery subject to delivery configuration; admin-assisted password reset remains available.
 
 Official references: [phone/password authentication](https://supabase.com/docs/guides/auth/passwords), [server-side account creation](https://supabase.com/docs/reference/javascript/auth-admin-createuser), [password update](https://supabase.com/docs/reference/javascript/auth-updateuser).
 
@@ -48,7 +48,7 @@ Function sources:
 
 - `supabase/functions/manage-accounts/index.ts`: Supabase Auth and database adapter.
 - `supabase/functions/manage-accounts/handler.ts`: authenticated admin-only request validation and orchestration.
-- `supabase/functions/_shared/identity.ts`: shared phone/password validation.
+- `supabase/functions/_shared/identity.ts`: shared email/password validation.
 
 Use the Supabase CLI from this repository (the commands/flags below were checked against the installed CLI help):
 
@@ -78,12 +78,12 @@ Push the frontend code to the connected production branch after the SQL/function
 1. Sign in using the existing administrator email and password.
 2. Open **User management** in the sidebar.
 3. To create staff: choose Staff, enter name, email, and an initial password of 12–128 characters.
-4. To create a member login: first add the business member under Members; then choose Member in User management, select that record, and enter their phone and initial password.
-5. Share the initial credentials privately. They are not sent automatically or retained in business tables. Members choose the Member login tab; staff/admin use Admin / staff.
+4. To create a member login: first add the business member under Members; then choose Member in User management, select that record, and enter their email and initial password.
+5. Share initial credentials privately. Everyone uses the same email login form; their account role selects the workspace.
 6. Users change their own password under **Change password**, providing the current password and confirming the new one.
 7. For a forgotten member password, verify their identity offline and use **Reset password** in User management. **Disable** immediately blocks further business reads/writes, including existing JWTs; it does not erase information already downloaded or revoke every Auth session.
 
-Phone handling: ten-digit Indian mobile numbers beginning with 6–9 normalize to `+91`; international numbers must include a country code. Numbers must be unique for Auth accounts. A shared family number cannot identify two separate member logins. Member record selection is explicit; the app never guesses identity based on matching names or phone contact fields.
+Email login IDs are trimmed, lowercased and unique. Phone numbers remain contact details. Member record selection is explicit; the app never guesses identity from matching names, email addresses or phone contacts.
 
 ## Failure/recovery behavior
 
@@ -97,6 +97,6 @@ Phone handling: ten-digit Indian mobile numbers beginning with 6–9 normalize t
 
 The upgrade was tested locally using PostgreSQL (PGlite), mocked Auth/provider adapters, component tests, and Deno typechecking. These do not prove a particular hosted Auth configuration works.
 
-Before releasing to members, use test accounts to verify: staff creation/email login; native phone member creation/login; current-password change and subsequent login with the new password; member A denied member B's records via direct API and RPC; member writes denied; staff user administration denied; disabled accounts denied; production origin accepted and unrelated origin rejected. Check Auth rate limits and provider settings. Delete test business data only through a reviewed process; do not use real accounts for trial-and-error configuration.
+Before releasing to members, test staff/member email creation and login, conversion of any old phone accounts, password changes, member read isolation, write denial, staff user-administration denial, disabled accounts and allowed origins. Check Auth rate limits and provider settings. Use dedicated test accounts for configuration checks.
 
 No live migration, function deployment, or production account creation was performed as part of this code change. No paid SMS, email, or hosting service was added.
