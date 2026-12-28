@@ -13,17 +13,24 @@
 .planner-fields .field {
   margin: 0;
 }
-.planner-sample {
+.planner-show {
   align-self: end;
+  min-height: 43px;
 }
-.planner-sample .fine {
-  margin: 8px 0 0;
-}
-.planner-note {
-  padding: 0 24px 20px;
+.planner-empty {
+  padding: 24px;
   margin: 0;
   color: #61765e;
+}
+.planner-lift-range {
+  font-size: 20px;
+  font-weight: 600;
+}
+.planner-rule {
+  padding: 0 24px 20px;
+  margin: 0;
   font-size: 12px;
+  color: #61765e;
 }
 .planner-summary {
   display: grid;
@@ -45,27 +52,21 @@
   color: #61765e;
   white-space: normal;
 }
-.planner-table input {
-  width: 170px;
-  max-width: 100%;
-}
 .planner-table th[scope="row"] {
   background: transparent;
   color: #203b36;
 }
-.planner-table small {
-  display: block;
-  margin-top: 4px;
-}
-.planner-selected {
+.planner-table thead th:nth-child(2) {
   background: #edf5ed;
+  color: #3e5a46;
+}
+.planner-table thead th:nth-child(3) {
+  background: #fff2d9;
+  color: #78571d;
 }
 .planner-footer {
   padding: 20px 24px;
   border-top: 1px solid #edf0ed;
-}
-.planner-footer > .primary {
-  margin-top: 16px;
 }
 .planner-footer .fine {
   margin-bottom: 0;
@@ -84,9 +85,6 @@
   .planner-fields,
   .planner-footer {
     padding: 18px;
-  }
-  .planner-note {
-    padding: 0 18px 18px;
   }
   .planner-summary .stat-value {
     font-size: 24px;

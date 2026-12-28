@@ -2,7 +2,7 @@
 
 Admin workspace for chit groups, members/seats, collections, lifting, payouts, receipts, arrears, cash reconciliation, and history.
 
-**Chit planner:** open the sidebar's Chit planner to preview a new ₹1/₹2/₹5 lakh chit over 10/20/30 months. Enter contribution rates and every month's lift amount, choose the hypothetical lifting month, then select Preview schedule. The page shows monthly contributions, the selected payout and total contributions for one seat. It does not save business records. The supplied ₹1 lakh / 20-month sample is available through an explicit button; rates for other combinations are never inferred.
+**Chit planner:** open the sidebar's Chit planner, select ₹1/₹2/₹5 lakh and 10/20/30 months, then click **Show schedule**. No manual amount entry is needed. The approved rule calculates the monthly contribution as amount ÷ months, adds 20% from the lifting month, starts payouts at amount minus one monthly contribution, and increases each payout by the difference between the two rates. Monthly rates are rounded to paise before applying the increments. This reproduces the supplied ₹1 lakh/20-month sample exactly. The planner does not save or change business records.
 
 Administrators create **staff email/password logins**. Members are business records with a name and optional phone contact; they do not sign in. Admins and staff manage members, chit seats, collections and payouts. **Existing installations must follow the [staff-only upgrade](docs/staff-only-setup.md): apply the new migration once in the Supabase SQL Editor, then publish the function and frontend changes.** Existing member access is disabled while member records and financial history are preserved.
 

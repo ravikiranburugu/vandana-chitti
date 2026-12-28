@@ -34,7 +34,7 @@ Stable package versions were resolved from npm at implementation time and pinned
 - After-lifting rate applies starting in the lifting month, per seat.
 - Collection window is the 5th through the 10th inclusive; unpaid instalments become overdue on the 11th.
 - Payouts are scheduled on the 10th. Actual dates are recorded honestly; early/late records are permitted.
-- Payout amounts are fixed but admin-entered/editable. No formula is assumed for other combinations.
+- Saved group payout amounts are admin-entered/editable and are never overwritten by a preview. The separate Chit planner uses the user-approved automatic rule documented in chit-planner.md for all nine amount/duration combinations.
 - Partial payments and partial payouts accumulate toward the relevant seat/month amount.
 - Selecting a recipient does not post a payout. A recorded payout may not exceed its schedule.
 - Cash = collections + funding − actual payouts − expenses. This is cash balance, not an assertion of earned profit.

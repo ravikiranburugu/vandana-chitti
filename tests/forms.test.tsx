@@ -95,11 +95,13 @@ describe("administrator forms", () => {
     expect(
       screen.queryByRole("button", { name: "Export transactions" }),
     ).toBeNull();
-    await user.click(
-      screen.getByRole("button", { name: "Use ₹1 lakh / 20-month sample" }),
-    );
-    await user.click(screen.getByRole("button", { name: "Preview schedule" }));
-    expect(screen.getByText("Total contributions for one seat")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Show schedule" }));
+    expect(
+      screen.getByRole("heading", {
+        name: "Monthly payment and lift schedule",
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
     expect(mock.command).not.toHaveBeenCalled();
     expect(mock.manage).not.toHaveBeenCalled();
   });

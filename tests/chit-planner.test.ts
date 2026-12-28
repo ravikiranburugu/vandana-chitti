@@ -1,75 +1,64 @@
 import { describe, expect, it } from "vitest";
-import { previewChit } from "../src/plannerCalculations";
-import type { ChitPlanInput } from "../src/plannerCalculations";
+import { generateChitSchedule } from "../src/plannerCalculations";
 
-const sample = (): ChitPlanInput => ({
-  value: 10000000,
-  months: 20,
-  before: "5000",
-  after: "6000",
-  liftingMonth: 6,
-  payouts: Array.from({ length: 20 }, (_, i) => String(95000 + i * 1000)),
-});
-
-describe("new chit schedule previews", () => {
-  it("applies the higher contribution in the selected lifting month and preserves the sample payouts", () => {
-    const plan = previewChit(sample());
-    expect(plan.rows).toHaveLength(20);
-    expect(plan.rows[4]).toEqual({
-      month: 5,
-      contribution: 500000,
-      payout: 9900000,
-    });
-    expect(plan.rows[5]).toEqual({
-      month: 6,
-      contribution: 600000,
-      payout: 10000000,
-    });
-    expect(plan.totalContribution).toBe(11500000);
-    expect(plan.selectedPayout).toBe(10000000);
-    expect(plan.rows[19].payout).toBe(11400000);
-  });
-  it("handles lifting in the first and final month without shifting the contribution transition", () => {
-    const first = previewChit({ ...sample(), liftingMonth: 1 });
-    expect(first.rows.every((row) => row.contribution === 600000)).toBe(true);
-    expect(first.totalContribution).toBe(12000000);
-    expect(first.selectedPayout).toBe(9500000);
-    const last = previewChit({ ...sample(), liftingMonth: 20 });
-    expect(last.rows.filter((row) => row.contribution === 500000)).toHaveLength(
-      19,
+describe("automatic chit schedules", () => {
+  it("reproduces every payment rate and lift amount in the supplied ₹1 lakh / 20-month sample", () => {
+    const schedule = generateChitSchedule(10000000, 20);
+    expect(schedule.before).toBe(500000);
+    expect(schedule.after).toBe(600000);
+    expect(schedule.rows).toEqual(
+      Array.from({ length: 20 }, (_, index) => ({
+        month: index + 1,
+        payout: (95000 + index * 1000) * 100,
+      })),
     );
-    expect(last.totalContribution).toBe(10100000);
-    expect(last.selectedPayout).toBe(11400000);
   });
-  it("uses exact manually entered paise without extrapolating from chit value or duration", () => {
-    const input: ChitPlanInput = {
-      value: 20000000,
-      months: 10,
-      before: "10000.10",
-      after: "12000.20",
-      liftingMonth: 4,
-      payouts: Array(10).fill("173451.25"),
-    };
-    const plan = previewChit(input);
-    expect(plan.totalContribution).toBe(11400170);
-    expect(plan.selectedPayout).toBe(17345125);
-    expect(previewChit({ ...input, value: 50000000 })).toEqual(plan);
+  it("generates the approved ₹2 lakh / 10-month example without manual amounts", () => {
+    const schedule = generateChitSchedule(20000000, 10);
+    expect(schedule.before).toBe(2000000);
+    expect(schedule.after).toBe(2400000);
+    expect(schedule.rows[0].payout).toBe(18000000);
+    expect(schedule.rows[9].payout).toBe(21600000);
   });
-  it.each([
-    [{ before: "" }, "Before-lifting"],
-    [{ after: "0" }, "From-lifting-month"],
-    [{ after: "4999" }, "at least"],
-    [{ payouts: Array(20).fill("95000.001") }, "Month 1 lift amount"],
-    [{ payouts: Array(19).fill("95000") }, "each month"],
-    [{ payouts: [...Array(19).fill("95000"), ""] }, "Month 20 lift amount"],
-    [{ liftingMonth: 0 }, "lifting month"],
-    [{ liftingMonth: 21 }, "lifting month"],
-    [{ months: 12 }, "10, 20 or 30"],
-    [{ value: 30000000 }, "₹1 lakh"],
-  ] as [Partial<ChitPlanInput>, string][])(
-    "rejects incomplete or invalid values: %j",
-    (overrides, message) => {
-      expect(() => previewChit({ ...sample(), ...overrides })).toThrow(message);
+  it.each([10000000, 20000000, 50000000])(
+    "generates complete schedules for all durations at %i paise",
+    (value) => {
+      for (const months of [10, 20, 30]) {
+        const schedule = generateChitSchedule(value, months);
+        expect(schedule.rows).toHaveLength(months);
+        expect(schedule.rows.map((row) => row.month)).toEqual(
+          Array.from({ length: months }, (_, i) => i + 1),
+        );
+        expect(schedule.before).toBe(Math.round(value / months));
+        expect(
+          schedule.rows.every((row) => Number.isSafeInteger(row.payout)),
+        ).toBe(true);
+        expect(schedule.rows[1].payout - schedule.rows[0].payout).toBe(
+          schedule.after - schedule.before,
+        );
+      }
     },
   );
+  it("rounds rates to paise before applying a consistent monthly lift increment", () => {
+    const schedule = generateChitSchedule(10000000, 30);
+    expect(schedule.before).toBe(333333);
+    expect(schedule.after).toBe(400000);
+    expect(schedule.rows[0].payout).toBe(9666667);
+    expect(schedule.rows[29].payout).toBe(11600010);
+    expect(
+      new Set(
+        schedule.rows
+          .slice(1)
+          .map((row, i) => row.payout - schedule.rows[i].payout),
+      ),
+    ).toEqual(new Set([66667]));
+  });
+  it.each([
+    [30000000, 20],
+    [10000000, 12],
+    [0, 20],
+    [10000000, 0],
+  ])("rejects unsupported amount/duration inputs %i/%i", (value, months) => {
+    expect(() => generateChitSchedule(value, months)).toThrow();
+  });
 });

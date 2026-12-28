@@ -6,105 +6,49 @@ import ChitPlanner from "../src/ChitPlanner";
 import { money } from "../src/domain";
 
 afterEach(cleanup);
-
-describe("chit planner form", () => {
-  it("starts blank and never invents a schedule for an amount/duration combination", async () => {
+describe("automatic chit planner", () => {
+  it("needs only two selectors and a button, without manual amount entry", async () => {
     render(<ChitPlanner />);
     const user = userEvent.setup();
-    expect(
-      (
-        screen.getByLabelText(
-          "Before lifting per month (₹)",
-        ) as HTMLInputElement
-      ).value,
-    ).toBe("");
-    await user.selectOptions(screen.getByLabelText("Chit amount"), "20000000");
-    await user.selectOptions(screen.getByLabelText("Number of months"), "10");
-    expect(
-      screen.getAllByRole("textbox", { name: /Month \d+ lift amount/ }),
-    ).toHaveLength(10);
-    expect(
-      (screen.getByLabelText("Month 1 lift amount (₹)") as HTMLInputElement)
-        .value,
-    ).toBe("");
-    await user.click(screen.getByRole("button", { name: "Preview schedule" }));
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Before-lifting contribution",
-    );
-    expect(screen.queryByRole("definition")).toBeNull();
-  });
-  it("previews the explicit sample and clears stale totals after any edit", async () => {
-    render(<ChitPlanner />);
-    const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: "Use ₹1 lakh / 20-month sample" }),
-    );
-    await user.selectOptions(
-      screen.getByLabelText("Preview lifting month"),
-      "6",
-    );
-    await user.click(screen.getByRole("button", { name: "Preview schedule" }));
-    expect(screen.getByText(money(11500000))).toBeTruthy();
+    expect(screen.getAllByRole("combobox")).toHaveLength(2);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show schedule" }));
     const rows = within(screen.getByRole("table")).getAllByRole("row");
-    expect(within(rows[5]).getAllByRole("cell").at(-1)?.textContent).toBe(
-      money(500000),
+    expect(rows).toHaveLength(21);
+    expect(
+      within(rows[1])
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual([money(500000), money(600000), money(9500000)]);
+    expect(within(rows[20]).getAllByRole("cell").at(-1)?.textContent).toBe(
+      money(11400000),
     );
-    expect(within(rows[6]).getAllByRole("cell").at(-1)?.textContent).toBe(
-      money(600000),
-    );
-    await user.clear(screen.getByLabelText("Month 6 lift amount (₹)"));
-    await user.type(
-      screen.getByLabelText("Month 6 lift amount (₹)"),
-      "100123.45",
-    );
-    expect(screen.queryByText(money(11500000))).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Preview schedule" }));
-    expect(screen.getByText(money(10012345))).toBeTruthy();
   });
-  it("clamps lifting month when duration shrinks, preserves explicit values and supports clearing", async () => {
+  it("clears the previous schedule when a filter changes and recalculates on demand", async () => {
     render(<ChitPlanner />);
     const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: "Use ₹1 lakh / 20-month sample" }),
-    );
-    await user.selectOptions(
-      screen.getByLabelText("Preview lifting month"),
-      "20",
-    );
+    await user.click(screen.getByRole("button", { name: "Show schedule" }));
+    await user.selectOptions(screen.getByLabelText("Chit amount"), "20000000");
+    expect(screen.queryByRole("table")).toBeNull();
     await user.selectOptions(screen.getByLabelText("Number of months"), "10");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show schedule" }));
+    const customRows = within(screen.getByRole("table")).getAllByRole("row");
+    expect(customRows).toHaveLength(11);
     expect(
-      (screen.getByLabelText("Preview lifting month") as HTMLSelectElement)
-        .value,
-    ).toBe("10");
-    await user.selectOptions(screen.getByLabelText("Chit amount"), "50000000");
+      within(customRows[1])
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual([money(2000000), money(2400000), money(18000000)]);
     expect(
-      (screen.getByLabelText("Month 1 lift amount (₹)") as HTMLInputElement)
-        .value,
-    ).toBe("95000");
-    await user.selectOptions(screen.getByLabelText("Number of months"), "30");
-    expect(
-      screen.getAllByRole("textbox", { name: /Month \d+ lift amount/ }),
-    ).toHaveLength(30);
-    expect(
-      (screen.getByLabelText("Month 20 lift amount (₹)") as HTMLInputElement)
-        .value,
-    ).toBe("114000");
-    expect(
-      (screen.getByLabelText("Month 21 lift amount (₹)") as HTMLInputElement)
-        .value,
-    ).toBe("");
-    await user.click(screen.getByRole("button", { name: "Preview schedule" }));
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Month 21 lift amount",
+      within(customRows[10]).getAllByRole("cell").at(-1)?.textContent,
+    ).toBe(money(21600000));
+    await user.selectOptions(screen.getByLabelText("Chit amount"), "10000000");
+    await user.selectOptions(screen.getByLabelText("Number of months"), "20");
+    await user.click(screen.getByRole("button", { name: "Show schedule" }));
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(
+      21,
     );
-    await user.click(screen.getByRole("button", { name: "Clear planner" }));
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(
-      (
-        screen.getByLabelText(
-          "Before lifting per month (₹)",
-        ) as HTMLInputElement
-      ).value,
-    ).toBe("");
   });
 });
