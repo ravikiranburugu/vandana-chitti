@@ -26,10 +26,16 @@ The application is prepared for configuration and review, not approved for live 
 3. A valid Auth account must not automatically grant admin access. Fixed: separate admin allowlist, self-only allowlist reads, and checks inside both RPCs.
 4. Historical edits could destroy evidence. Fixed: no direct client edits, append-only reversal records, audit logging, and locking after activation/completion.
 5. Spreadsheet exports could execute formulas from user-entered text. Fixed: formula prefixes escaped and quotes doubled in CSV.
-6. Browser-stored credentials would increase persistence of an unattended session. Mitigation: sessions kept in memory; no real records stored in demo/localStorage. Browser refresh requires signing in again.
+6. Sessions now persist in browser localStorage to support refresh without signing in again. Supabase manages session storage, renewal and removal on sign-out; the app does not persist business records. Current database permissions are checked before displaying records after restoration. Users should sign out on shared devices. Browser storage increases the impact of XSS; the existing restrictive CSP remains important.
 7. Local Node 22.16 triggered dependency engine warnings. Added Node >=22.18 requirement, Node 24 selection guidance, and verified tests using temporary Node 24.24.0 without changing the system installation.
 
 ## Required release checks
+
+### Refresh-session regression
+
+The refresh logout was reproduced with the installed Supabase Auth client: a new client could not restore the previous login while `persistSession` was disabled. It now restores from browser storage, and the app shows a session-restoration status before deciding whether to display sign-in. Workspace access and records are fetched again after restoration.
+
+Verification passed with Node 24: lint, TypeScript, production build, and all 56 tests across eight files. New tests exercise the real Auth client's storage across fresh client instances, removal on sign-out, waiting for initial Auth state, and clearing the workspace on sign-out. HTTP is simulated; no real credentials or hosted Auth requests are used. The first parallel full-suite attempt exhausted local memory; the complete suite passed when rerun with one worker. No production deployment or hosted refresh smoke test was performed. After frontend deployment, sign in, refresh, confirm the correct role's workspace returns, then sign out and refresh to confirm sign-in returns. No SQL migration or function deployment is required for this fix.
 
 1. Create/configure a Supabase Free project and an approved admin; disable public registration. Verify actual password login, recovery email, and denial for anonymous and unapproved accounts.
 2. Apply the initial migration only to a new database; run hosted access and cross-group checks in a test environment before entering real records.

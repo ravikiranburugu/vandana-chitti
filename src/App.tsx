@@ -99,6 +99,7 @@ function Badge({
 export default function App() {
   const [state, setState] = useState<State>(emptyState);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(!supabase);
   const session = !!sessionId;
   const identity = useRef<string | null>(null);
   const authEpoch = useRef(0);
@@ -159,6 +160,7 @@ export default function App() {
         setView("dashboard");
       }
       setSessionId(nextIdentity);
+      setAuthReady(true);
       if (event === "PASSWORD_RECOVERY") setRecovering(true);
       if (!authSession) {
         setState(emptyState());
@@ -487,6 +489,12 @@ export default function App() {
       </div>
     );
   }
+  if (!authReady)
+    return (
+      <main className="content" aria-busy="true">
+        <p role="status">Restoring your session…</p>
+      </main>
+    );
   if ((!session && !demo) || recovering)
     return (
       <div className="login-shell">

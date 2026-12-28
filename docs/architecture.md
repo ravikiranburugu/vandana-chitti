@@ -56,7 +56,7 @@ Stable package versions were resolved from npm at implementation time and pinned
 - Public sign-up must be disabled in Supabase. An Auth account alone grants no data access. Existing admins use `public.admins`; active staff/member accounts use `public.app_accounts`. The additive migration and Edge Function are documented in staff-member-setup.md.
 - Row-level security is enabled for every business table. Admins/staff can manage business records through transactional RPCs; only admins manage accounts. Members have read-only access to their own records, including multiple seats. Browser roles cannot directly insert/update/delete business tables, role links, or the admin allowlist.
 - Privileged commands check live role permissions, use an empty search path, and validate cross-group references with composite foreign keys. `read_state()` now uses invoker security so the same row restrictions apply to snapshots and direct API reads. The original financial engine is private and cannot be called directly by browser roles.
-- Sessions remain in memory, not localStorage; refreshing the browser requires signing in again.
+- Supabase persists sessions in browser localStorage and automatically renews tokens. The app waits for the initial Auth event before showing sign-in, then fetches current database access and records. Sign-out clears the session and workspace; business records are not persisted by the app. Users should sign out on shared devices.
 - Client forms improve usability; database constraints and commands enforce financial and permission rules independently.
 - Frontend deployment uses security headers and a restrictive CSP. Only the public Supabase URL and publishable key belong in frontend variables.
 

@@ -43,7 +43,7 @@ insert into public.admins(user_id) values ('YOUR-ACTUAL-AUTH-USER-UUID');
 6. Configure the public frontend variables and restart/rebuild. Sign in as the admin. An authenticated account without an admin allowlist entry or active linked application account cannot access business records.
 7. Verify password recovery/email delivery with the configured email provider. Free/default email service limits must be checked before use.
 
-Sessions are kept in memory and require signing in after refresh. This is a single-business workspace; approved admins and active staff share business management access. Only admins manage accounts. Members get a read-only workspace restricted by database policies to their own linked records.
+Supabase persists sessions in browser localStorage and restores them after refresh, with automatic token renewal. The app waits for restoration before showing sign-in and reloads current permissions and business records before displaying the workspace. Sign out on shared devices. This is a single-business workspace; approved admins and active staff share business management access. Only admins manage accounts. Members get a read-only workspace restricted by database policies to their own linked records.
 
 ## Operating workflow
 

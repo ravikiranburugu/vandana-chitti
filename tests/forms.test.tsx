@@ -22,6 +22,7 @@ const mock = vi.hoisted(() => ({
   change: vi.fn(),
   signIn: vi.fn(),
   authenticated: true,
+  autoInitialize: true,
   listener: null as
     null | ((event: string, session: { user: { id: string } } | null) => void),
 }));
@@ -39,12 +40,13 @@ vi.mock("../src/api", () => ({
         callback: (event: string, session: object | null) => void,
       ) => {
         mock.listener = callback;
-        queueMicrotask(() =>
-          callback(
-            "SIGNED_IN",
-            mock.authenticated ? { user: { id: "approved-admin" } } : null,
-          ),
-        );
+        if (mock.autoInitialize)
+          queueMicrotask(() =>
+            callback(
+              "INITIAL_SESSION",
+              mock.authenticated ? { user: { id: "approved-admin" } } : null,
+            ),
+          );
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       },
       signOut: vi.fn(),
@@ -57,6 +59,7 @@ beforeEach(() => {
   mock.load.mockReset();
   mock.load.mockResolvedValue(demoState());
   mock.authenticated = true;
+  mock.autoInitialize = true;
   mock.access.mockReset();
   mock.access.mockResolvedValue({ role: "admin", member_id: null });
   mock.accounts.mockReset();
@@ -83,6 +86,37 @@ async function workspace() {
   });
 }
 describe("administrator forms", () => {
+  it("waits for session restoration before showing sign in or loading records", async () => {
+    mock.autoInitialize = false;
+    render(<App />);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Restoring your session",
+    );
+    expect(screen.queryByRole("button", { name: "Sign in securely" })).toBeNull();
+    expect(mock.access).not.toHaveBeenCalled();
+    expect(mock.load).not.toHaveBeenCalled();
+    await act(async () => {
+      mock.listener?.("INITIAL_SESSION", { user: { id: "approved-admin" } });
+    });
+    await screen.findByRole("heading", { name: "Business overview" });
+    expect(mock.access).toHaveBeenCalled();
+    expect(mock.load).toHaveBeenCalled();
+  });
+
+  it("shows sign in when restoration finds no session and clears records on sign out", async () => {
+    mock.autoInitialize = false;
+    render(<App />);
+    await act(async () => mock.listener?.("INITIAL_SESSION", null));
+    expect(screen.getByRole("button", { name: "Sign in securely" })).toBeTruthy();
+    expect(mock.load).not.toHaveBeenCalled();
+    await act(async () =>
+      mock.listener?.("SIGNED_IN", { user: { id: "approved-admin" } }),
+    );
+    await screen.findByRole("heading", { name: "Business overview" });
+    await act(async () => mock.listener?.("SIGNED_OUT", null));
+    expect(screen.getByRole("button", { name: "Sign in securely" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Business overview" })).toBeNull();
+  });
   it("converts an existing phone account from User management without asking for a new password", async () => {
     mock.accounts.mockResolvedValue([
       {
@@ -157,7 +191,7 @@ describe("administrator forms", () => {
     mock.authenticated = false;
     render(<App />);
     const user = userEvent.setup();
-    expect(screen.getByLabelText("Email address")).toBeTruthy();
+    expect(await screen.findByLabelText("Email address")).toBeTruthy();
     expect(screen.queryByLabelText("Phone number")).toBeNull();
     await user.type(
       screen.getByLabelText("Email address"),
