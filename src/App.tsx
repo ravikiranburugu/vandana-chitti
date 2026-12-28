@@ -21,7 +21,6 @@ import {
 import { command, loadAccess, loadState, signIn, supabase } from "./api";
 import type { Access } from "./identity";
 import AccountManagement from "./AccountManagement";
-import MemberPortal from "./MemberPortal";
 import PasswordPanel from "./PasswordPanel";
 import {
   arrears,
@@ -652,15 +651,6 @@ export default function App() {
         </div>
       </main>
     );
-  if (access?.role === "member" && !demo)
-    return (
-      <MemberPortal
-        state={state}
-        error={error}
-        onLogout={() => void logout()}
-        onRefresh={() => void refresh()}
-      />
-    );
   const isAdmin = demo || access?.role === "admin";
   const titles: Record<View, string> = {
     dashboard: "Business overview",
@@ -871,9 +861,7 @@ export default function App() {
             </div>
           )}
           {loading && <p role="status">Loading your workspace…</p>}
-          {view === "accounts" && isAdmin && (
-            <AccountManagement members={state.members} />
-          )}
+          {view === "accounts" && isAdmin && <AccountManagement />}
           {view === "password" && !demo && <PasswordPanel />}
           {view === "dashboard" && (
             <>
@@ -1661,7 +1649,7 @@ export default function App() {
                   autoComplete="name"
                 />
               </Label>
-              <Label name="Phone (optional)">
+              <Label name="Phone number (optional)">
                 <input
                   name="phone"
                   type="tel"
@@ -1669,6 +1657,10 @@ export default function App() {
                   autoComplete="tel"
                 />
               </Label>
+              <p className="fine">
+                Members are added to chits using their name and phone contact.
+                No email, password or login is needed.
+              </p>
             </>
           )}
           {modal === "group" && (

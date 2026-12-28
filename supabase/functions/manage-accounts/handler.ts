@@ -1,16 +1,13 @@
 import { checkPassword, normalizeEmail } from "../_shared/identity.ts";
 export type AccountInput = {
-  role: "staff" | "member";
+  role: "staff";
   member_id: string | null;
   name: string;
   identifier: string;
 };
 export type Dependencies = {
   authorize: (token: string) => Promise<string | null>;
-  member: (id: string) => Promise<{ name: string } | null>;
-  account: (
-    id: string,
-  ) => Promise<{
+  account: (id: string) => Promise<{
     user_id: string;
     role: string;
     identifier: string;
@@ -22,8 +19,6 @@ export type Dependencies = {
   reset: (id: string, password: string) => Promise<void>;
   recordReset: (id: string) => Promise<void>;
   active: (id: string, enabled: boolean) => Promise<void>;
-  setEmail: (id: string, email: string) => Promise<void>;
-  linkEmail: (actor: string, id: string, email: string) => Promise<void>;
 };
 const uuid = (value: unknown): value is string =>
   typeof value === "string" &&
@@ -72,8 +67,10 @@ export function accountHandler(deps: Dependencies, allowedOrigins: string[]) {
         throw new InputError("Invalid request body.");
       }
       if (input.action === "create") {
-        if (input.role !== "staff" && input.role !== "member")
-          throw new InputError("Choose staff or member access.");
+        if (input.role !== "staff" || input.member_id != null)
+          throw new InputError(
+            "Only staff logins can be created. Members are business records without logins.",
+          );
         if (typeof input.password !== "string")
           throw new InputError("Password is required.");
         try {
@@ -81,31 +78,20 @@ export function accountHandler(deps: Dependencies, allowedOrigins: string[]) {
         } catch (e) {
           throw new InputError((e as Error).message);
         }
-        let name: string;
         let identifier: string;
         try {
           identifier = normalizeEmail(String(input.identifier ?? ""));
         } catch (e) {
           throw new InputError((e as Error).message);
         }
-        let member_id: string | null = null;
-        if (input.role === "member") {
-          if (!uuid(input.member_id))
-            throw new InputError("Select a member record.");
-          const member = await deps.member(input.member_id);
-          if (!member) throw new InputError("Member record not found.");
-          name = member.name;
-          member_id = input.member_id;
-        } else {
-          name = String(input.name ?? "").trim();
-          if (!name || name.length > 120)
-            throw new InputError("Enter a staff name and valid email address.");
-        }
+        const name = String(input.name ?? "").trim();
+        if (!name || name.length > 120)
+          throw new InputError("Enter a staff name and valid email address.");
         const account: AccountInput = {
           name,
           identifier,
           role: input.role,
-          member_id,
+          member_id: null,
         };
         const id = await deps.create(account, input.password);
         try {
@@ -121,43 +107,20 @@ export function accountHandler(deps: Dependencies, allowedOrigins: string[]) {
           }
           return reply(409, {
             error:
-              "Account could not be linked. A login may already exist for this member or identifier. Reload the account list before retrying.",
+              "Staff account could not be linked. A login may already exist for this email. Reload the account list before retrying.",
           });
         }
         return reply(201, { user_id: id });
       }
+      if (input.action !== "set_active" && input.action !== "reset_password")
+        throw new InputError("Unknown staff account action.");
       if (!uuid(input.user_id))
         throw new InputError("Choose a managed account.");
       const managed = await deps.account(input.user_id);
-      if (!managed) throw new InputError("Managed account not found.");
-      if (input.action === "set_member_email") {
-        if (managed.role !== "member")
-          throw new InputError(
-            "Choose a member account that needs a login email.",
-          );
-        let email: string;
-        try {
-          email = normalizeEmail(String(input.identifier ?? ""));
-        } catch (e) {
-          throw new InputError((e as Error).message);
-        }
-        if (managed.login_type === "email") {
-          if (managed.identifier === email) return reply(200, { ok: true });
-          throw new InputError("This member already has an email login.");
-        }
-        if (managed.login_type !== "legacy_phone")
-          throw new InputError("This account cannot be converted.");
-        await deps.setEmail(input.user_id, email);
-        try {
-          await deps.linkEmail(actor, input.user_id, email);
-        } catch {
-          return reply(500, {
-            error:
-              "Email updated in Auth, but the account registry update could not be confirmed. Reload accounts and retry the same email; do not recreate or delete the member account.",
-          });
-        }
-        return reply(200, { ok: true });
-      }
+      if (!managed || managed.role !== "staff")
+        throw new InputError(
+          "Staff account not found. Member logins are not supported.",
+        );
       if (input.action === "set_active") {
         if (typeof input.active !== "boolean")
           throw new InputError("Choose an access status.");

@@ -9,7 +9,7 @@ const user = {
   id: "00000000-0000-4000-8000-000000000001",
   aud: "authenticated",
   role: "authenticated",
-  email: "member@example.com",
+  email: "staff@example.com",
   app_metadata: {},
   user_metadata: {},
   created_at: "2026-01-01T00:00:00Z",
@@ -51,6 +51,8 @@ beforeEach(() => {
         throw new Error("Unexpected test origin");
       if (url.pathname === "/auth/v1/token") return Response.json(session());
       if (url.pathname === "/auth/v1/user") return Response.json(user);
+      if (url.pathname === "/rest/v1/rpc/current_access")
+        return Response.json({ role: "staff", member_id: null });
       if (url.pathname === "/auth/v1/logout")
         return new Response(null, { status: 204 });
       throw new Error(`Unexpected Auth request: ${url.pathname}`);
@@ -81,13 +83,15 @@ describe("session persistence across page loads", () => {
       });
     });
     expect(await initial).toBe(user.id);
-    expect((await refreshed.supabase.auth.getSession()).data.session?.user.id).toBe(
-      user.id,
-    );
+    expect(
+      (await refreshed.supabase.auth.getSession()).data.session?.user.id,
+    ).toBe(user.id);
     expect((await refreshed.supabase.auth.signOut()).error).toBeNull();
     await refreshed.supabase.auth.dispose();
 
     const signedOut = await newPage();
-    expect((await signedOut.supabase.auth.getSession()).data.session).toBeNull();
+    expect(
+      (await signedOut.supabase.auth.getSession()).data.session,
+    ).toBeNull();
   });
 });

@@ -1,5 +1,17 @@
 # Verification and security review
 
+## Current change: staff-only logins
+
+Review scope: current frontend sign-in/role guards, staff account forms, the deployed-function source adapter/handler, and the additive migration `20261228062433_staff_only_logins.sql`. Members now require only business name/phone contact; there is no member portal or account creation/conversion UI. Existing administrator and staff access remains supported.
+
+Confirmed finding and fix: hiding member options alone would leave older clients and existing tokens able to read records. The migration disables retained member account links, removes member read policies, denies member registration/conversion/reactivation, and keeps all Auth identities, business members, chit seats, lifts and financial entries. The frontend independently rejects legacy member roles and signs out newly authenticated identities without application permission. The Edge Function only accepts staff account operations and still checks the live admin allowlist.
+
+Verification: all 60 tests across nine files passed with one worker, including PostgreSQL migration preservation and direct-API/RPC access denial, staff business operations and account boundaries, UI forms, password changes, and session persistence. TypeScript, production build and Deno function typecheck passed. Initial typecheck found unsupported test options and lint found a `prefer-const` declaration; both were corrected and their reruns passed. The final endpoint fixture was also checked with all eight endpoint tests passing. Earlier migration tests intentionally exercise historical versions; `tests/staff-only.test.ts` applies the complete current migration chain and verifies the final access model.
+
+Release blocker: the new migration must be applied in the hosted SQL Editor before publication; code preparation does not change the hosted database. No hosted migration, Auth deletion, deployment or live smoke test was performed for this change. Follow [staff-only setup](staff-only-setup.md) for UI-only publication and smoke checks. No unresolved high-risk exception is accepted by this change. Supabase Auth identities are retained rather than banned; current application permissions deny retired member identities. Previously downloaded information is outside the scope of revocation.
+
+The sections below record earlier delivery stages and should not be read as the current member-login requirement.
+
 ## Review scope
 
 Initial application, Supabase migration, command authorization, exact-money calculations, admin forms, static build, and sample desktop/mobile UI. No hosted database or deployed website was configured.

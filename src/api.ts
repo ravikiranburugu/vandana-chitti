@@ -25,6 +25,10 @@ export async function loadAccess(): Promise<Access> {
   if (!supabase) throw new Error("Database is not configured.");
   const { data, error } = await supabase.rpc("current_access");
   if (error) throw error;
+  if (!data || (data.role !== "admin" && data.role !== "staff"))
+    throw new Error(
+      "Only administrators and active staff can access this application.",
+    );
   return data as Access;
 }
 export async function listAccounts(): Promise<Account[]> {
@@ -34,6 +38,7 @@ export async function listAccounts(): Promise<Account[]> {
     .select(
       "user_id,role,member_id,name,identifier,active,login_type,created_at",
     )
+    .eq("role", "staff")
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data as Account[];
@@ -60,6 +65,14 @@ export async function signIn(identifier: string, password: string) {
   const { error } = await supabase.auth.signInWithPassword(credentials);
   if (error)
     throw new Error("Unable to sign in. Check your login ID and password.");
+  try {
+    await loadAccess();
+  } catch {
+    await supabase.auth.signOut({ scope: "local" });
+    throw new Error(
+      "Unable to open the workspace. Only administrators and active staff have access. Please retry or contact the administrator.",
+    );
+  }
 }
 export async function changePassword(current: string, password: string) {
   if (!supabase) throw new Error("Database is not configured.");
@@ -68,9 +81,7 @@ export async function changePassword(current: string, password: string) {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new Error("Please sign in again.");
   if (!data.user.email)
-    throw new Error(
-      "Ask the administrator to set your login email before changing your password.",
-    );
+    throw new Error("Ask the administrator to check your staff login email.");
   const credentials = {
     email: normalizeEmail(data.user.email),
     password: current,

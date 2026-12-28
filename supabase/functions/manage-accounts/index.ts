@@ -33,15 +33,6 @@ Deno.serve(async (request: Request) => {
         if (result.error || !result.data) return null;
         return data.user.id;
       },
-      async member(id) {
-        const { data, error } = await caller
-          .from("members")
-          .select("name")
-          .eq("id", id)
-          .maybeSingle();
-        ensure(error);
-        return data;
-      },
       async account(id) {
         const { data, error } = await caller
           .from("app_accounts")
@@ -92,21 +83,6 @@ Deno.serve(async (request: Request) => {
         const { error } = await caller.rpc("set_account_active", {
           target: id,
           enabled,
-        });
-        ensure(error);
-      },
-      async setEmail(id, email) {
-        const { error } = await service.auth.admin.updateUserById(id, {
-          email,
-          email_confirm: true,
-        });
-        ensure(error);
-      },
-      async linkEmail(actor, id, email) {
-        const { error } = await service.rpc("convert_member_email", {
-          actor,
-          target: id,
-          login_email: email,
         });
         ensure(error);
       },

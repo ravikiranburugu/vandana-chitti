@@ -2,7 +2,7 @@
 
 Admin workspace for chit groups, members/seats, collections, lifting, payouts, receipts, arrears, cash reconciliation, and history.
 
-Includes admin-created staff and member **email/password** logins. Members see only their own seats, payments and pending amounts. All roles can change their passwords. **Existing installations that already applied the staff/member migration must follow the [member email upgrade](docs/member-email-upgrade.md): run only the new email migration, redeploy the account-management function, then publish the frontend.** A Cloudflare redeploy alone does not install Supabase changes.
+Administrators create **staff email/password logins**. Members are business records with a name and optional phone contact; they do not sign in. Admins and staff manage members, chit seats, collections and payouts. **Existing installations must follow the [staff-only upgrade](docs/staff-only-setup.md): apply the new migration once in the Supabase SQL Editor, then publish the function and frontend changes.** Existing member access is disabled while member records and financial history are preserved.
 
 ## Automatic function deployment
 
@@ -39,11 +39,11 @@ npm run preview
 insert into public.admins(user_id) values ('YOUR-ACTUAL-AUTH-USER-UUID');
 ```
 
-5. For a new installation, apply both additional migrations in order as described in [member email setup](docs/member-email-upgrade.md), then deploy the function. Existing installations apply only migrations not already run. Existing admins remain in the allowlist; staff and member permissions use the account registry.
+5. For a new installation, apply the remaining migrations in filename order, including `20261228062433_staff_only_logins.sql`, then deploy the function. See the [staff-only setup](docs/staff-only-setup.md). Existing installations apply only migrations not already run. Existing admins remain in the allowlist; staff permissions use the account registry.
 6. Configure the public frontend variables and restart/rebuild. Sign in as the admin. An authenticated account without an admin allowlist entry or active linked application account cannot access business records.
 7. Verify password recovery/email delivery with the configured email provider. Free/default email service limits must be checked before use.
 
-Supabase persists sessions in browser localStorage and restores them after refresh, with automatic token renewal. The app waits for restoration before showing sign-in and reloads current permissions and business records before displaying the workspace. Sign out on shared devices. This is a single-business workspace; approved admins and active staff share business management access. Only admins manage accounts. Members get a read-only workspace restricted by database policies to their own linked records.
+Supabase persists sessions in browser localStorage and restores them after refresh, with automatic token renewal. The app waits for restoration before showing sign-in and reloads current permissions and business records before displaying the workspace. Sign out on shared devices. This is a single-business workspace; approved admins and active staff share business management access. Only admins manage staff accounts. Members have no application access.
 
 ## Operating workflow
 

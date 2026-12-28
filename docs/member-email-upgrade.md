@@ -1,5 +1,7 @@
 # Member email login upgrade
 
+> Historical guide. Member logins have been removed from the current scope. Follow [staff-only setup](staff-only-setup.md). This migration remains a prerequisite when installing the schema from scratch; do not follow the old member conversion flow for current deployments.
+
 All roles now use a single email/password sign-in form. The account role selects the workspace automatically. Phone numbers remain contact details. Member privacy, seats, payments and password changes retain their existing rules.
 
 ## Existing project: run only the new migration

@@ -1,10 +1,10 @@
 export type Access = {
-  role: "admin" | "staff" | "member";
+  role: "admin" | "staff";
   member_id: string | null;
 };
 export type Account = {
   user_id: string;
-  role: "staff" | "member";
+  role: "staff";
   member_id: string | null;
   name: string;
   identifier: string;

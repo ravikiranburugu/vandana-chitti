@@ -6,7 +6,7 @@
 
 One-time setup needs **one repository secret**. The project reference is already set in the workflow; no project ID variable, database password, service-role key, SMTP service or new hosting service is required.
 
-Email/password login remains unchanged. Daily staff/member creation and password resets continue through User management, without deployment commands.
+Administrator/staff email/password login remains unchanged. Staff login creation and password resets use User management. Members are simple name/phone business records, added under Members without login credentials. Apply the [staff-only migration](staff-only-setup.md) before publishing this change; routine member creation needs no deployment commands.
 
 ## 1. Add your working token in GitHub
 
@@ -50,7 +50,7 @@ For a manual retry, open **Actions → Deploy Supabase functions → Run workflo
 
 - **403**: confirm the GitHub secret contains the working chit-project token, the target project is included in its scope, and the token permits Edge Function deployment. Inspect the failed step and provider message; never print the token to debug it. Changing SQL admin/member rows does not fix platform token access.
 - **Verification failure**: fix the reported lint, test, TypeScript, Deno or build issue, then push. Production function deployment is skipped.
-- **Function deployed but account creation fails**: check the Supabase migration version, Auth provider configuration, allowed origin and function logs. A green deployment does not verify live staff/member login.
+- **Function deployed but account creation fails**: check the Supabase migration version, Auth provider configuration, allowed origin and function logs. A green deployment does not verify live staff login or business member creation.
 - **Runtime regression**: revert the offending function/config commit and push the revert to `main`; wait for checks and deployment, then smoke-test. This does not revert database migrations or Cloudflare separately.
 - **Token expired/revoked**: update `SUPABASE_ACCESS_TOKEN` under repository Actions secrets and run the workflow again.
 
@@ -58,6 +58,6 @@ For a manual retry, open **Actions → Deploy Supabase functions → Run workflo
 
 Local checks passed: workflow validation with actionlint, Supabase configuration validation, lint, TypeScript, all 53 tests, the Deno function typecheck, and the production frontend build. These checks used Node 24 where required. They do not establish that GitHub can access the deployment token or that the hosted application works after deployment.
 
-After a green deployment, confirm `manage-accounts` in Supabase has the new deployment and use dedicated test accounts in the hosted app to check admin account creation, staff login, member email login/own-record access and password changes. The workflow was prepared and locally validated; a GitHub-hosted run and live Supabase deployment require your secret configuration and first push.
+After a green deployment, confirm `manage-accounts` in Supabase has the new deployment and use dedicated test accounts in the hosted app to check administrator-created staff logins, password changes, name/phone member creation and old-member access denial. See [staff-only setup](staff-only-setup.md). Preparing these files does not publish them; a GitHub-hosted run and live Supabase deployment require your secret configuration and push.
 
 Official references: [Supabase GitHub Actions deployment](https://supabase.com/docs/guides/functions/examples/github-actions), [GitHub repository secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets), [Supabase function configuration](https://supabase.com/docs/guides/functions/function-configuration).

@@ -92,7 +92,9 @@ describe("administrator forms", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Restoring your session",
     );
-    expect(screen.queryByRole("button", { name: "Sign in securely" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Sign in securely" }),
+    ).toBeNull();
     expect(mock.access).not.toHaveBeenCalled();
     expect(mock.load).not.toHaveBeenCalled();
     await act(async () => {
@@ -107,87 +109,78 @@ describe("administrator forms", () => {
     mock.autoInitialize = false;
     render(<App />);
     await act(async () => mock.listener?.("INITIAL_SESSION", null));
-    expect(screen.getByRole("button", { name: "Sign in securely" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Sign in securely" }),
+    ).toBeTruthy();
     expect(mock.load).not.toHaveBeenCalled();
     await act(async () =>
       mock.listener?.("SIGNED_IN", { user: { id: "approved-admin" } }),
     );
     await screen.findByRole("heading", { name: "Business overview" });
     await act(async () => mock.listener?.("SIGNED_OUT", null));
-    expect(screen.getByRole("button", { name: "Sign in securely" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Business overview" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Sign in securely" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Business overview" }),
+    ).toBeNull();
   });
-  it("converts an existing phone account from User management without asking for a new password", async () => {
-    mock.accounts.mockResolvedValue([
-      {
-        user_id: "legacy-user",
-        role: "member",
-        member_id: "member-1",
-        name: "Sample Member 01",
-        identifier: "+919876543210",
-        login_type: "legacy_phone",
-        active: true,
-        created_at: "2026-01-01",
-      },
-    ]);
+  it("adds a member with just name and phone without creating a login", async () => {
     await workspace();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "User management" }));
     await user.click(
-      await screen.findByRole("button", { name: "Set login email" }),
+      screen.getByRole("button", { name: "Members" }),
     );
+    await user.click(
+      screen.getByRole("button", { name: "Add member" }),
+    );
+    await user.type(screen.getByLabelText("Full name"), "New Member");
     await user.type(
-      screen.getByLabelText("Member login email"),
-      "Member@Example.com",
+      screen.getByLabelText("Phone number (optional)"),
+      "9876543210",
     );
+    expect(screen.queryByLabelText("Email address (login ID)")).toBeNull();
     expect(screen.queryByLabelText("Initial password")).toBeNull();
-    const buttons = screen.getAllByRole("button", { name: "Set login email" });
-    await user.click(buttons[0]);
-    await waitFor(() =>
-      expect(mock.manage).toHaveBeenCalledWith({
-        action: "set_member_email",
-        user_id: "legacy-user",
-        identifier: "member@example.com",
-      }),
+    await user.click(screen.getByRole("button", { name: "Save record" }));
+    expect(mock.command).toHaveBeenCalledWith(
+      "member",
+      { name: "New Member", phone: "9876543210" },
+      expect.any(String),
     );
+    expect(mock.manage).not.toHaveBeenCalled();
   });
   it("discards delayed record responses when the signed-in identity changes", async () => {
-    const alice = demoState();
-    alice.members = alice.members.slice(0, 1);
-    alice.seats = alice.seats.slice(0, 1);
-    const bob = demoState();
-    bob.members = bob.members.slice(1, 2);
-    bob.seats = bob.seats.slice(1, 2);
-    mock.access.mockResolvedValue({ role: "member", member_id: "member-1" });
-    mock.load.mockResolvedValue(alice);
-    render(<App />);
-    await screen.findByRole("heading", { name: "Welcome, Sample Member 01" });
-    let finish!: (value: typeof alice) => void;
+    let finish!: (value: ReturnType<typeof demoState>) => void;
     mock.load.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finish = resolve;
         }),
     );
+    render(<App />);
+    await waitFor(() => expect(mock.load).toHaveBeenCalledTimes(1));
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Refresh records" }));
-    mock.load.mockResolvedValue(bob);
-    mock.access.mockResolvedValue({ role: "member", member_id: "member-2" });
-    await act(async () => {
-      mock.listener?.("SIGNED_IN", { user: { id: "different-member" } });
-    });
-    await screen.findByRole("heading", { name: "Welcome, Sample Member 02" });
-    await act(async () => {
-      finish(alice);
-    });
+    mock.load.mockResolvedValue({ ...demoState(), members: [] });
+    mock.access.mockResolvedValue({ role: "staff", member_id: null });
+    await act(async () =>
+      mock.listener?.("SIGNED_IN", { user: { id: "different-staff" } }),
+    );
+    await screen.findByRole("heading", { name: "Business overview" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "User management" }),
+      ).toBeNull(),
+    );
+    await act(async () => finish(demoState()));
+    await user.click(
+      screen.getByRole("button", { name: "Members" }),
+    );
+    expect(screen.queryByText("Sample Member 01")).toBeNull();
     expect(
-      screen.getByRole("heading", { name: "Welcome, Sample Member 02" }),
+      screen.getByText("Add your first member to get started."),
     ).toBeTruthy();
-    expect(
-      screen.queryByRole("heading", { name: "Welcome, Sample Member 01" }),
-    ).toBeNull();
   });
-  it("uses one email login form for admins, staff and members", async () => {
+  it("uses one email login form for admins and staff", async () => {
     mock.authenticated = false;
     render(<App />);
     const user = userEvent.setup();
@@ -205,19 +198,9 @@ describe("administrator forms", () => {
     );
     expect(screen.getByText("Forgot password?")).toBeTruthy();
   });
-  it("shows a member-only workspace and allows password changes with confirmation", async () => {
-    mock.access.mockResolvedValue({ role: "member", member_id: "member-1" });
-    const state = demoState();
-    state.members = state.members.slice(0, 1);
-    state.seats = state.seats.slice(0, 1);
-    mock.load.mockResolvedValue(state);
-    render(<App />);
-    await screen.findByRole("heading", { name: "Welcome, Sample Member 01" });
-    expect(screen.queryByRole("button", { name: "New chit group" })).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "User management" }),
-    ).toBeNull();
-    expect(screen.queryByText("Sample Member 02")).toBeNull();
+  it("allows staff to change their password with confirmation", async () => {
+    mock.access.mockResolvedValue({ role: "staff", member_id: null });
+    await workspace();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Change password" }));
     await user.type(screen.getByLabelText("Current password"), "old-password");
@@ -243,34 +226,35 @@ describe("administrator forms", () => {
     ).toBeNull();
     expect(screen.getByRole("button", { name: "New chit group" })).toBeTruthy();
   });
-  it("creates a member login with a normalized email and the selected member link", async () => {
+  it("creates staff logins without a member-account choice", async () => {
     await workspace();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "User management" }));
-    await user.selectOptions(screen.getByLabelText("Account type"), "member");
-    await user.selectOptions(
-      screen.getByLabelText("Member record"),
-      "member-1",
-    );
+    expect(screen.queryByLabelText("Account type")).toBeNull();
+    expect(screen.queryByLabelText("Member record")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Set login email" }),
+    ).toBeNull();
+    await user.type(screen.getByLabelText("Staff name"), "Office Staff");
     await user.type(
       screen.getByLabelText("Email address (login ID)"),
-      "Member@Example.com",
+      "Staff@Example.com",
     );
     await user.type(
       screen.getByLabelText("Initial password"),
       "a-long-password",
     );
-    await user.click(screen.getByRole("button", { name: "Create login" }));
-    await waitFor(() =>
-      expect(mock.manage).toHaveBeenCalledWith({
-        action: "create",
-        role: "member",
-        member_id: "member-1",
-        identifier: "member@example.com",
-        name: "Sample Member 01",
-        password: "a-long-password",
-      }),
+    await user.click(
+      screen.getByRole("button", { name: "Create staff login" }),
     );
+    expect(mock.manage).toHaveBeenCalledWith({
+      action: "create",
+      role: "staff",
+      member_id: null,
+      name: "Office Staff",
+      identifier: "staff@example.com",
+      password: "a-long-password",
+    });
   });
   it("does not show financial screens when application access is denied", async () => {
     mock.access.mockRejectedValue(new Error("Account disabled"));

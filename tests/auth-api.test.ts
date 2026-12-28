@@ -4,6 +4,7 @@ const mock = vi.hoisted(() => ({
   update: vi.fn(),
   getUser: vi.fn(),
   rpc: vi.fn(),
+  signOut: vi.fn(),
 }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -11,6 +12,7 @@ vi.mock("@supabase/supabase-js", () => ({
       signInWithPassword: mock.login,
       updateUser: mock.update,
       getUser: mock.getUser,
+      signOut: mock.signOut,
     },
     rpc: mock.rpc,
   }),
@@ -19,13 +21,15 @@ vi.stubEnv("VITE_SUPABASE_URL", "https://test.supabase.co");
 vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "publishable-test-key");
 const api = await import("../src/api");
 beforeEach(() => {
+  mock.signOut.mockReset();
+  mock.signOut.mockResolvedValue({ error: null });
   mock.login.mockReset();
   mock.login.mockResolvedValue({ error: null });
   mock.update.mockReset();
   mock.update.mockResolvedValue({ error: null });
   mock.rpc.mockReset();
   mock.rpc.mockResolvedValue({
-    data: { role: "member", member_id: "linked" },
+    data: { role: "staff", member_id: null },
     error: null,
   });
   mock.getUser.mockReset();
@@ -35,11 +39,29 @@ beforeEach(() => {
   });
 });
 describe("native Auth credentials and password changes", () => {
-  it('requires conversion before a legacy phone-only account can change its password',async()=>{
-    mock.getUser.mockResolvedValue({data:{user:{id:'user',phone:'919876543210'}},error:null});
-    await expect(api.changePassword('current-password','a-new-long-password')).rejects.toThrow('set your login email');expect(mock.login).not.toHaveBeenCalled();expect(mock.update).not.toHaveBeenCalled();
+  it("rejects legacy member roles and signs out an otherwise valid Auth identity", async () => {
+    mock.rpc.mockResolvedValue({
+      data: { role: "member", member_id: "linked" },
+      error: null,
+    });
+    await expect(api.loadAccess()).rejects.toThrow("Only administrators");
+    await expect(
+      api.signIn("member@example.com", "a-long-password"),
+    ).rejects.toThrow("Only administrators");
+    expect(mock.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
-  it("uses email credentials for both members and staff", async () => {
+  it("requires an email identity before changing a staff password", async () => {
+    mock.getUser.mockResolvedValue({
+      data: { user: { id: "user", phone: "919876543210" } },
+      error: null,
+    });
+    await expect(
+      api.changePassword("current-password", "a-new-long-password"),
+    ).rejects.toThrow("staff login email");
+    expect(mock.login).not.toHaveBeenCalled();
+    expect(mock.update).not.toHaveBeenCalled();
+  });
+  it("normalizes email credentials for administrator and staff sign-in", async () => {
     await api.signIn(" MEMBER@EXAMPLE.COM ", "member-password");
     expect(mock.login).toHaveBeenCalledWith({
       email: "member@example.com",

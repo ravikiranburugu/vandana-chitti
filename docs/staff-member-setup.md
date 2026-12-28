@@ -1,5 +1,7 @@
 # Staff and member logins — upgrade and deployment
 
+> Historical guide. The current application supports administrator and staff logins only. Use [staff-only setup](staff-only-setup.md). Do not create or convert member logins using these superseded instructions. The older migrations remain prerequisites for the additive staff-only upgrade.
+
 ## What changed
 
 | Role   | Login ID                  | Access                                                                                                          |

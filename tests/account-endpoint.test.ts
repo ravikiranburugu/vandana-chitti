@@ -8,23 +8,18 @@ let deps: Dependencies;
 beforeEach(() => {
   deps = {
     authorize: vi.fn().mockResolvedValue(user),
-    member: vi.fn().mockResolvedValue({ name: "Linked Member" }),
-    account: vi
-      .fn()
-      .mockResolvedValue({
-        user_id: member,
-        role: "member",
-        identifier: "+919876543210",
-        login_type: "legacy_phone",
-      }),
+    account: vi.fn().mockResolvedValue({
+      user_id: member,
+      role: "staff",
+      identifier: "staff@example.com",
+      login_type: "email",
+    }),
     create: vi.fn().mockResolvedValue(member),
     link: vi.fn().mockResolvedValue(undefined),
     remove: vi.fn().mockResolvedValue(undefined),
     reset: vi.fn().mockResolvedValue(undefined),
     recordReset: vi.fn().mockResolvedValue(undefined),
     active: vi.fn().mockResolvedValue(undefined),
-    setEmail: vi.fn().mockResolvedValue(undefined),
-    linkEmail: vi.fn().mockResolvedValue(undefined),
   };
 });
 function post(body: unknown, headers: Record<string, string> = {}) {
@@ -45,64 +40,20 @@ function post(body: unknown, headers: Record<string, string> = {}) {
 const invoke = (request: Request) =>
   accountHandler(deps, ["https://chitti.example.com"])(request);
 describe("trusted account-management endpoint", () => {
-  it("converts an existing member with the same user ID and leaves passwords untouched", async () => {
-    const response = await invoke(
-      post({
-        action: "set_member_email",
-        user_id: member,
-        identifier: " MEMBER@EXAMPLE.COM ",
-      }),
-    );
-    expect(response.status).toBe(200);
-    expect(deps.setEmail).toHaveBeenCalledWith(member, "member@example.com");
-    expect(deps.linkEmail).toHaveBeenCalledWith(
-      user,
-      member,
-      "member@example.com",
-    );
-    expect(deps.reset).not.toHaveBeenCalled();
-    expect(deps.create).not.toHaveBeenCalled();
-    expect(deps.remove).not.toHaveBeenCalled();
-  });
-  it("reports a recoverable partial failure when Auth email updates but registry linking fails", async () => {
-    vi.mocked(deps.linkEmail).mockRejectedValue(
-      new Error("Database unavailable"),
-    );
-    const response = await invoke(
-      post({
-        action: "set_member_email",
-        user_id: member,
-        identifier: "member@example.com",
-      }),
-    );
-    expect(response.status).toBe(500);
-    expect((await response.json()).error).toContain("retry the same email");
-    expect(deps.remove).not.toHaveBeenCalled();
-  });
-  it("does not convert staff or change an already converted member to a different email", async () => {
-    vi.mocked(deps.account).mockResolvedValue({
-      user_id: member,
-      role: "staff",
-      identifier: "staff@example.com",
-      login_type: "email",
-    });
+  it("rejects member creation and former conversion requests before changing Auth", async () => {
     expect(
       (
         await invoke(
           post({
-            action: "set_member_email",
-            user_id: member,
-            identifier: "new@example.com",
+            action: "create",
+            role: "member",
+            member_id: member,
+            identifier: "member@example.com",
+            password: "a-long-password",
           }),
         )
       ).status,
     ).toBe(400);
-    vi.mocked(deps.account).mockResolvedValue({
-      user_id: member,
-      role: "member",
-      identifier: "member@example.com",
-      login_type: "email",
-    });
     expect(
       (
         await invoke(
@@ -113,19 +64,51 @@ describe("trusted account-management endpoint", () => {
           }),
         )
       ).status,
-    ).toBe(200);
+    ).toBe(400);
     expect(
       (
         await invoke(
           post({
-            action: "set_member_email",
-            user_id: member,
-            identifier: "different@example.com",
+            action: "create",
+            role: "staff",
+            member_id: member,
+            name: "Staff",
+            identifier: "staff@example.com",
+            password: "a-long-password",
           }),
         )
       ).status,
     ).toBe(400);
-    expect(deps.setEmail).not.toHaveBeenCalled();
+    expect(deps.create).not.toHaveBeenCalled();
+    expect(deps.link).not.toHaveBeenCalled();
+  });
+  it("rejects password resets and reactivation of retained member accounts", async () => {
+    vi.mocked(deps.account).mockResolvedValue({
+      user_id: member,
+      role: "member",
+      identifier: "member@example.com",
+      login_type: "email",
+    });
+    expect(
+      (
+        await invoke(
+          post({
+            action: "reset_password",
+            user_id: member,
+            password: "a-new-password",
+          }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await invoke(
+          post({ action: "set_active", user_id: member, active: true }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(deps.reset).not.toHaveBeenCalled();
+    expect(deps.active).not.toHaveBeenCalled();
   });
   it("normalizes email addresses and rejects phone numbers or invalid emails", () => {
     expect(normalizeEmail(" Member@Example.COM ")).toBe("member@example.com");
@@ -136,34 +119,6 @@ describe("trusted account-management endpoint", () => {
       "a b@example.com",
     ])
       expect(() => normalizeEmail(value)).toThrow();
-  });
-  it("creates email member accounts using the database member name", async () => {
-    const response = await invoke(
-      post({
-        action: "create",
-        role: "member",
-        member_id: member,
-        identifier: " MEMBER@EXAMPLE.COM ",
-        name: "Untrusted",
-        password: "a-long-password",
-      }),
-    );
-    expect(response.status).toBe(201);
-    expect(deps.create).toHaveBeenCalledWith(
-      {
-        name: "Linked Member",
-        identifier: "member@example.com",
-        member_id: member,
-        role: "member",
-      },
-      "a-long-password",
-    );
-    expect(deps.link).toHaveBeenCalledWith(
-      user,
-      member,
-      expect.objectContaining({ member_id: member }),
-    );
-    expect(await response.text()).not.toContain("a-long-password");
   });
   it("creates staff email accounts without permitting an admin role", async () => {
     expect(
@@ -227,8 +182,8 @@ describe("trusted account-management endpoint", () => {
     const result = await invoke(
       post({
         action: "create",
-        role: "member",
-        member_id: member,
+        role: "staff",
+        name: "Office Staff",
         identifier: "member@example.com",
         password: "a-long-password",
       }),
@@ -242,8 +197,8 @@ describe("trusted account-management endpoint", () => {
     await invoke(
       post({
         action: "create",
-        role: "member",
-        member_id: member,
+        role: "staff",
+        name: "Office Staff",
         identifier: "member@example.com",
         password: "a-long-password",
       }),
