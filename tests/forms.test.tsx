@@ -86,6 +86,23 @@ async function workspace() {
   });
 }
 describe("administrator forms", () => {
+  it("lets staff open a new chit preview without writing business data", async () => {
+    mock.access.mockResolvedValue({ role: "staff", member_id: null });
+    await workspace();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Chit planner" }));
+    expect(screen.getByRole("heading", { name: "Chit planner" })).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Export transactions" }),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Use ₹1 lakh / 20-month sample" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Preview schedule" }));
+    expect(screen.getByText("Total contributions for one seat")).toBeTruthy();
+    expect(mock.command).not.toHaveBeenCalled();
+    expect(mock.manage).not.toHaveBeenCalled();
+  });
   it("waits for session restoration before showing sign in or loading records", async () => {
     mock.autoInitialize = false;
     render(<App />);
@@ -128,12 +145,8 @@ describe("administrator forms", () => {
   it("adds a member with just name and phone without creating a login", async () => {
     await workspace();
     const user = userEvent.setup();
-    await user.click(
-      screen.getByRole("button", { name: "Members" }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Add member" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Members" }));
+    await user.click(screen.getByRole("button", { name: "Add member" }));
     await user.type(screen.getByLabelText("Full name"), "New Member");
     await user.type(
       screen.getByLabelText("Phone number (optional)"),
@@ -172,9 +185,7 @@ describe("administrator forms", () => {
       ).toBeNull(),
     );
     await act(async () => finish(demoState()));
-    await user.click(
-      screen.getByRole("button", { name: "Members" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Members" }));
     expect(screen.queryByText("Sample Member 01")).toBeNull();
     expect(
       screen.getByText("Add your first member to get started."),

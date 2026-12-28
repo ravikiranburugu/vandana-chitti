@@ -1,3 +1,97 @@
+.chit-planner {
+  min-width: 0;
+}
+.planner-heading {
+  flex-wrap: wrap;
+}
+.planner-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  padding: 24px;
+}
+.planner-fields .field {
+  margin: 0;
+}
+.planner-sample {
+  align-self: end;
+}
+.planner-sample .fine {
+  margin: 8px 0 0;
+}
+.planner-note {
+  padding: 0 24px 20px;
+  margin: 0;
+  color: #61765e;
+  font-size: 12px;
+}
+.planner-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 17px;
+  margin: 0 0 24px;
+}
+.planner-summary dd {
+  margin: 0;
+}
+.planner-summary .planner-summary-note {
+  margin-top: 10px;
+  font-size: 11px;
+  color: #788781;
+}
+.planner-caption {
+  padding: 16px 22px;
+  text-align: left;
+  color: #61765e;
+  white-space: normal;
+}
+.planner-table input {
+  width: 170px;
+  max-width: 100%;
+}
+.planner-table th[scope="row"] {
+  background: transparent;
+  color: #203b36;
+}
+.planner-table small {
+  display: block;
+  margin-top: 4px;
+}
+.planner-selected {
+  background: #edf5ed;
+}
+.planner-footer {
+  padding: 20px 24px;
+  border-top: 1px solid #edf0ed;
+}
+.planner-footer > .primary {
+  margin-top: 16px;
+}
+.planner-footer .fine {
+  margin-bottom: 0;
+}
+@media (max-width: 1000px) {
+  .planner-fields,
+  .planner-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .planner-fields,
+  .planner-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .planner-fields,
+  .planner-footer {
+    padding: 18px;
+  }
+  .planner-note {
+    padding: 0 18px 18px;
+  }
+  .planner-summary .stat-value {
+    font-size: 24px;
+  }
+}
 .account-form {
   padding: 24px;
   max-width: 550px;

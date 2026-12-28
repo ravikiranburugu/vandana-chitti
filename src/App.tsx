@@ -7,6 +7,7 @@ import {
   Check,
   ChevronLeft,
   CircleHelp,
+  Calculator,
   Download,
   History,
   LayoutDashboard,
@@ -38,10 +39,12 @@ import {
 import type { Entry, Group, State } from "./domain";
 import { demoState } from "./demo";
 import PayoutReport from "./PayoutReport";
+import ChitPlanner from "./ChitPlanner";
 
 type View =
   | "dashboard"
   | "groups"
+  | "planner"
   | "members"
   | "reports"
   | "history"
@@ -655,6 +658,7 @@ export default function App() {
   const titles: Record<View, string> = {
     dashboard: "Business overview",
     groups: group ? group.name : "Your chit groups",
+    planner: "Chit planner",
     members: "Your members",
     reports: "Reports & reconciliation",
     history: "Activity history",
@@ -676,6 +680,7 @@ export default function App() {
             [
               { id: "dashboard", label: "Overview", icon: LayoutDashboard },
               { id: "groups", label: "Chit groups", icon: Layers3 },
+              { id: "planner", label: "Chit planner", icon: Calculator },
               { id: "members", label: "Members", icon: Users },
               { id: "reports", label: "Reports", icon: Wallet },
               { id: "history", label: "Activity history", icon: History },
@@ -809,11 +814,15 @@ export default function App() {
                     ? "Manage every seat, instalment and payout with confidence."
                     : view === "members"
                       ? "One member, multiple seats. One connected history."
-                      : "Trace your records from the first collection to the final payout."}
+                      : view === "planner"
+                        ? "Preview monthly contributions and lift amounts before starting a chit."
+                        : "Trace your records from the first collection to the final payout."}
               </p>
             </div>
             <div className="heading-actions">
-              {view === "accounts" || view === "password" ? null : (
+              {view === "accounts" ||
+              view === "password" ||
+              view === "planner" ? null : (
                 <>
                   {view === "dashboard" || view === "groups" ? (
                     <button
@@ -863,6 +872,7 @@ export default function App() {
           {loading && <p role="status">Loading your workspace…</p>}
           {view === "accounts" && isAdmin && <AccountManagement />}
           {view === "password" && !demo && <PasswordPanel />}
+          {view === "planner" && <ChitPlanner />}
           {view === "dashboard" && (
             <>
               <div className="stat-grid">

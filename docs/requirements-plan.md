@@ -47,6 +47,7 @@ Proposed first release:
 6. Monthly collection entry: amount, date, payment method, reference, and receipt.
 7. Lift/payout entry: recipient, scheduled amount, actual amount, date, and payment status.
 8. Reports: group statement, member ledger, arrears, cash reconciliation, and CSV export.
+9. Chit planner: preview a new chit by selecting amount/duration and manually entering before/after contribution rates and monthly lift amounts. Choose a hypothetical lifting month to see the monthly contribution transition, total contributions for one seat and selected payout. Previewing does not create a chit or financial transaction. This is a new-chit preview, not a saved-group filter.
 
 Proposed workflow: create draft → configure schedule → enrol members → review and activate → record collections → select recipient → record actual payout → reconcile month → complete group.
 
