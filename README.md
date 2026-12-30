@@ -49,9 +49,9 @@ Supabase persists sessions in browser localStorage and restores them after refre
 
 ## Operating workflow
 
-1. Add members. The same member may own multiple seats.
+1. Add members. Use **Members → Edit** to correct existing names/phone numbers while retaining their seats and payments. The same member may own multiple seats. Apply the [member edit migration](docs/member-edit-and-group-tabs.md) before publishing this update.
 2. Create a draft group with 10/20/30 seats and ₹1/₹2/₹5 lakh value. Enter contribution rates and every payout explicitly, or use the labelled ₹1 lakh/20-seat sample preset.
-3. Open the group, add all seats, review schedule, and activate. Membership and contribution rates then lock.
+3. Open the group. **Overview** holds its summary, **Monthly schedule** holds instalments/payouts, and **Seats & collections** holds draft membership or the selected month's seat balances. Add all seats, review the schedule, and activate. Membership and contribution rates then lock.
 4. Choose recipients in month order. Each seat lifts once. Selection is permanent in this release and changes the seat contribution starting in that month.
 5. Record actual collections (including partial payments), payouts, expenses/commission paid, and opening/additional funding. Actual payments may be late; the schedule remains the 5th–10th for collections and the 10th for payout. Overpayments and future-dated actual transactions are rejected.
 6. Print collection receipts, inspect member ledgers/arrears, and export CSV or all records as JSON. Corrections use a reversal plus a replacement entry.

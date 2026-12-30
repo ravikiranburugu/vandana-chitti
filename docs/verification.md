@@ -1,5 +1,17 @@
 # Verification and security review
 
+## Current change: member editing and group tabs
+
+Existing member names and optional phone numbers can now be edited through the same guarded command gateway used by business operations. The additive `20261230174758_edit_member.sql` migration checks current administrator/active staff access, validates contact lengths, locks updates, reuses request identifiers for identical retries and records before/after contact details in the audit log. Existing financial commands remain delegated to the unchanged private command engine. Direct browser table writes remain denied. Seat assignments, payments and Auth identities are preserved.
+
+The group workspace is split into Overview, Monthly schedule and Seats & collections. Overview shows summary figures and collapsed group history. Schedule shows one instalment with an expandable full schedule; the collection tab shares the selected month. Draft membership has its own view in the third tab, while completed groups retain disabled write actions. Tab selection supports arrow keys, Home and End, with labelled panels.
+
+Verification: all 78 tests across 11 files passed using one worker. Regression coverage includes member edit prefills, safe retries, blank create forms after editing, current migration permissions and history preservation, tab separation, shared instalment selection, partial-payment/payout forms and draft seat removal. TypeScript and production build passed. Initial lint found an unused import and an unexpected multiline indexed access; both were corrected and lint then passed. Checks used cached Node 24 because the installed system Node is below this project's supported version.
+
+Chrome checks used a local production build with Supabase disabled. Overview, schedule switching, the full 20-instalment schedule and collections were inspected. A month selected in Schedule remained selected in Collections. At a 390px phone viewport, all three panels had page content/scroll widths of 375px; the collections table scrolled internally (289px viewport, 450px content). There were no captured console errors. The temporary viewport was reset, the temporary tab closed and the preview server stopped. Authenticated editing was checked in automated UI/PostgreSQL tests, not against hosted Auth.
+
+Release blocker: apply only the new migration in the hosted Supabase SQL Editor before publishing the frontend. No hosted SQL, deployment, commit/push or live write was performed. Follow the [UI-only setup and smoke checklist](member-edit-and-group-tabs.md). No new dependency, environment variable or Edge Function change is required.
+
 ## Current UI update: larger, more readable text
 
 The frontend typography now uses a shared rem-based scale with an 18px base at the normal browser default. Form inputs/selectors render at 18px, navigation/table text at approximately 16px, and secondary labels at approximately 15px instead of the previous 8–12px styles. Headings and financial figures are enlarged too. Secondary text and empty-state text use darker colours. Mobile breakpoints use the same readable scale rather than restoring tiny text.

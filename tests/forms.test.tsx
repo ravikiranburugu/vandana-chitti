@@ -86,6 +86,144 @@ async function workspace() {
   });
 }
 describe("administrator forms", () => {
+  it("edits an existing member, retries safely and opens a blank form for a new member", async () => {
+    mock.command.mockRejectedValueOnce(new Error("Please retry"));
+    await workspace();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Members" }));
+    await user.click(
+      screen.getByRole("button", { name: "Edit Sample Member 01" }),
+    );
+    expect((screen.getByLabelText("Full name") as HTMLInputElement).value).toBe(
+      "Sample Member 01",
+    );
+    await user.clear(screen.getByLabelText("Full name"));
+    await user.type(screen.getByLabelText("Full name"), "Updated member");
+    await user.clear(screen.getByLabelText("Phone number (optional)"));
+    await user.type(
+      screen.getByLabelText("Phone number (optional)"),
+      "9876543210",
+    );
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Please retry",
+    );
+    expect(screen.getByRole("dialog", { name: "Edit member" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mock.command).toHaveBeenCalledTimes(2));
+    expect(mock.command.mock.calls[0]).toEqual([
+      "update_member",
+      { member_id: "member-1", name: "Updated member", phone: "9876543210" },
+      expect.any(String),
+    ]);
+    expect(mock.command.mock.calls[0][2]).toBe(mock.command.mock.calls[1][2]);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Edit member" })).toBeNull(),
+    );
+    await user.click(screen.getByRole("button", { name: "Add member" }));
+    expect((screen.getByLabelText("Full name") as HTMLInputElement).value).toBe(
+      "",
+    );
+    expect(
+      (screen.getByLabelText("Phone number (optional)") as HTMLInputElement)
+        .value,
+    ).toBe("");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mock.command).toHaveBeenCalledTimes(2);
+    expect(mock.manage).not.toHaveBeenCalled();
+  });
+
+  it("separates group information and shares the selected month between schedule and collections", async () => {
+    await workspace();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: /Vandana · 1 Lakh Chitti February/ }),
+    );
+    expect(
+      screen
+        .getByRole("tab", { name: "Overview" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(screen.getByText("Before lifting / seat")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Record transaction" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Seat collections" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "New chit group" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Monthly schedule" }));
+    await user.selectOptions(
+      screen.getByLabelText("Schedule month"),
+      "month-2",
+    );
+    expect(screen.getByText("INSTALMENT 2")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Seats & collections" }));
+    expect(
+      (screen.getByLabelText("Collection month") as HTMLSelectElement).value,
+    ).toBe("month-2");
+    expect(
+      screen.getByRole("region", { name: "Seat collections" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit payout" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Record collection" }));
+    await user.selectOptions(screen.getByLabelText("Member seat"), "seat-1");
+    await user.type(screen.getByLabelText("Amount received / paid (₹)"), "100");
+    await user.click(screen.getByRole("button", { name: "Save record" }));
+    expect(mock.command).toHaveBeenCalledWith(
+      "entry",
+      expect.objectContaining({ month_id: "month-2", kind: "collection" }),
+      expect.any(String),
+    );
+    const tab = screen.getByRole("tab", { name: "Seats & collections" });
+    tab.focus();
+    await user.keyboard("{Home}");
+    expect(document.activeElement).toBe(
+      screen.getByRole("tab", { name: "Overview" }),
+    );
+    expect(
+      screen
+        .getByRole("tab", { name: "Overview" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+
+  it("keeps draft membership separate and allows removing an assigned seat", async () => {
+    const state = demoState();
+    state.groups[0].status = "draft";
+    state.seats = state.seats.slice(0, 1);
+    mock.load.mockResolvedValue(state);
+    await workspace();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: /Vandana · 1 Lakh Chitti February/ }),
+    );
+    await user.click(screen.getByRole("tab", { name: "Seats & collections" }));
+    expect(
+      screen.getByRole("heading", { name: "Draft membership" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Seat collections" }),
+    ).toBeNull();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Review & activate",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    await user.click(
+      screen.getByRole("button", { name: "Remove Sample Member 01, seat 1" }),
+    );
+    await waitFor(() =>
+      expect(mock.command).toHaveBeenCalledWith(
+        "remove_seat",
+        { group_id: "demo-group", seat_id: "seat-1" },
+        expect.any(String),
+      ),
+    );
+  });
+
   it("lets staff open a new chit preview without writing business data", async () => {
     mock.access.mockResolvedValue({ role: "staff", member_id: null });
     await workspace();
@@ -348,6 +486,7 @@ describe("administrator forms", () => {
     await user.click(
       screen.getByRole("button", { name: /Vandana · 1 Lakh Chitti February/ }),
     );
+    await user.click(screen.getByRole("tab", { name: "Monthly schedule" }));
     await user.click(
       screen.getByRole("button", { name: "Record transaction" }),
     );
@@ -391,6 +530,7 @@ describe("administrator forms", () => {
     await user.click(
       screen.getByRole("button", { name: /Vandana · 1 Lakh Chitti February/ }),
     );
+    await user.click(screen.getByRole("tab", { name: "Monthly schedule" }));
     await user.click(
       screen.getByRole("button", { name: "Record transaction" }),
     );
@@ -410,6 +550,7 @@ describe("administrator forms", () => {
     await user.click(
       screen.getByRole("button", { name: /Vandana · 1 Lakh Chitti February/ }),
     );
+    await user.click(screen.getByRole("tab", { name: "Monthly schedule" }));
     await user.click(
       screen.getByRole("button", { name: "Record transaction" }),
     );

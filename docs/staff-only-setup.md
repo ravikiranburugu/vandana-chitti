@@ -12,7 +12,7 @@ For an existing installation that already applied the initial, staff/member and 
 4. Run the query once. Wait for success before publishing code that depends on it. If it fails, stop and report the exact error; do not rerun earlier migrations or apply fragments.
 5. Open **Table Editor → public → app_accounts**. Any retained rows with `role = member` must have `active = false`. Existing staff rows keep their previous enabled/disabled state. Administrators stay in `public.admins`.
 
-For a brand-new database, run all four migration files once in filename order. The staff-only migration depends on `001_chitti.sql`, `20261227082514_staff_member_access.sql` and `20261227182127_member_email_login.sql`. Do not rerun migrations already applied to an existing project.
+For a brand-new database, run all migration files once in filename order. The staff-only migration depends on `001_chitti.sql`, `20261227082514_staff_member_access.sql` and `20261227182127_member_email_login.sql`. The later [member editing update](member-edit-and-group-tabs.md) requires its own migration after this one. Do not rerun migrations already applied to an existing project.
 
 The new migration disables old member access, removes member read policies, restricts registration and account-management operations to staff, and rejects the old member-email conversion operation. It does not delete Auth identities, business members, seats, collections, payouts, or historical audit entries. Existing member sessions lose business access immediately when the migration commits. Previously downloaded information cannot be removed from another device. Supabase Auth identities are retained; application permission checks deny their use in this app rather than deleting their credentials.
 

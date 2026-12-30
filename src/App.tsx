@@ -4,8 +4,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ArrowRight,
-  Check,
-  ChevronLeft,
   CircleHelp,
   Calculator,
   Download,
@@ -30,7 +28,6 @@ import {
   due,
   emptyState,
   money,
-  monthAt,
   monthLabel,
   paid,
   paise,
@@ -40,6 +37,7 @@ import type { Entry, Group, State } from "./domain";
 import { demoState } from "./demo";
 import PayoutReport from "./PayoutReport";
 import ChitPlanner from "./ChitPlanner";
+import GroupWorkspace from "./GroupWorkspace";
 
 type View =
   | "dashboard"
@@ -116,6 +114,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [modal, setModal] = useState<Modal>(null);
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [entryId, setEntryId] = useState("");
   const [count, setCount] = useState(20);
   const [sample, setSample] = useState(false);
@@ -157,6 +156,7 @@ export default function App() {
         setState(emptyState());
         setAccess(null);
         setModal(null);
+        setEditingMemberId(null);
         setReceipted(null);
         setSelected("");
         setView("dashboard");
@@ -205,6 +205,7 @@ export default function App() {
     if (receipted) receiptDialog.current?.showModal();
   }, [receipted]);
   const group = state.groups.find((g) => g.id === selected);
+  const editingMember = state.members.find((m) => m.id === editingMemberId);
   const months = state.months.filter((m) => m.group_id === selected);
   const month = months.find((m) => m.id === monthId) ?? months[0];
   const seats = state.seats.filter((s) => s.group_id === selected);
@@ -246,6 +247,7 @@ export default function App() {
   function open(value: Modal) {
     setError("");
     setNotice("");
+    setEditingMemberId(null);
     setModal(value);
   }
   function selectGroup(g: Group) {
@@ -268,6 +270,20 @@ export default function App() {
     await refresh();
     setNotice("Saved successfully.");
   }
+  async function removeSeat(seatId: string) {
+    if (locked.current || !group) return;
+    locked.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await save("remove_seat", { group_id: group.id, seat_id: seatId });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked.current) return;
@@ -278,7 +294,8 @@ export default function App() {
     try {
       const base = { group_id: selected };
       if (modal === "member")
-        await save("member", {
+        await save(editingMemberId ? "update_member" : "member", {
+          ...(editingMemberId ? { member_id: editingMemberId } : {}),
           name: field(data, "name"),
           phone: field(data, "phone"),
         });
@@ -629,6 +646,7 @@ export default function App() {
     setView("dashboard");
     setError("");
     setModal(null);
+    setEditingMemberId(null);
     setReceipted(null);
     setNotice("");
     if (supabase) await supabase.auth.signOut();
@@ -822,7 +840,8 @@ export default function App() {
             <div className="heading-actions">
               {view === "accounts" ||
               view === "password" ||
-              view === "planner" ? null : (
+              view === "planner" ||
+              (view === "groups" && group) ? null : (
                 <>
                   {view === "dashboard" || view === "groups" ? (
                     <button
@@ -1024,296 +1043,26 @@ export default function App() {
             </section>
           )}
           {view === "groups" && group && (
-            <>
-              <button
-                className="text-button back"
-                onClick={() => setSelected("")}
-              >
-                <ChevronLeft size={16} />
-                All chit groups
-              </button>
-              <div className="group-summary">
-                <div>
-                  <Badge green={group.status === "active"}>
-                    {group.status}
-                  </Badge>
-                  <h2>
-                    {money(group.value)}{" "}
-                    <span>
-                      · {group.count} seats · {group.count} months
-                    </span>
-                  </h2>
-                  <p className="muted">
-                    {monthLabel(group.start)} –{" "}
-                    {monthLabel(monthAt(group.start, group.count - 1))}
-                  </p>
-                </div>
-                <div className="heading-actions">
-                  {group.status === "draft" && (
-                    <button
-                      className="primary"
-                      disabled={demo || seats.length !== group.count}
-                      onClick={() => open("activate")}
-                    >
-                      <Check size={16} />
-                      Review & activate
-                    </button>
-                  )}
-                  {group.status === "active" && (
-                    <button
-                      className="secondary"
-                      disabled={demo}
-                      onClick={() => open("complete")}
-                    >
-                      Complete group
-                    </button>
-                  )}
-                  <button className="secondary" onClick={exportEntries}>
-                    <Download size={15} />
-                    Export ledger
-                  </button>
-                </div>
-              </div>
-              <div className="stat-grid">
-                <Stat
-                  label="Before lifting / seat"
-                  value={money(group.before)}
-                  sub="Monthly contribution"
-                />
-                <Stat
-                  label="From lifting month / seat"
-                  value={money(group.after)}
-                  sub="Higher rate includes lifting month"
-                />
-                <Stat
-                  label="Group cash balance"
-                  value={money(
-                    cash(state.entries.filter((e) => e.group_id === group.id)),
-                  )}
-                  sub="Net actual cash movement"
-                />
-                <Stat
-                  label="Seats filled"
-                  value={`${seats.length} / ${group.count}`}
-                  sub="One person may hold multiple seats"
-                />
-              </div>
-              <div className="detail-grid">
-                <section className="panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Monthly schedule</h2>
-                      <p className="muted">
-                        Select a month to manage collections
-                      </p>
-                    </div>
-                  </div>
-                  <div className="month-list">
-                    {months.map((m) => {
-                      const l = state.lifts.find((l) => l.month_id === m.id);
-                      return (
-                        <button
-                          key={m.id}
-                          className={
-                            m.id === month?.id
-                              ? "month-row selected"
-                              : "month-row"
-                          }
-                          onClick={() => setMonthId(m.id)}
-                        >
-                          <span className="month-number">
-                            {String(m.number).padStart(2, "0")}
-                          </span>
-                          <span>
-                            <strong>{monthLabel(m.month)}</strong>
-                            <small>
-                              {l
-                                ? seatName(l.seat_id)
-                                : "Recipient not selected"}
-                            </small>
-                          </span>
-                          <span className="month-payout">
-                            {money(m.payout)}
-                            <ArrowRight size={13} />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-                <div>
-                  {month && (
-                    <>
-                      <section className="panel">
-                        <div className="panel-heading">
-                          <div>
-                            <p className="eyebrow">INSTALMENT {month.number}</p>
-                            <h2>{monthLabel(month.month)}</h2>
-                          </div>
-                          <button
-                            className="text-button"
-                            disabled={
-                              demo ||
-                              group.status === "completed" ||
-                              state.lifts.some(
-                                (l) => l.month_id === month.id,
-                              ) ||
-                              state.entries.some((e) => e.month_id === month.id)
-                            }
-                            onClick={() => open("schedule")}
-                          >
-                            Edit payout
-                          </button>
-                        </div>
-                        <div className="month-detail">
-                          <div>
-                            <span className="muted">
-                              Scheduled payout · 10th
-                            </span>
-                            <h2>{money(month.payout)}</h2>
-                          </div>
-                          <div>
-                            <span className="muted">Lifted by</span>
-                            <strong>
-                              {seatName(
-                                state.lifts.find((l) => l.month_id === month.id)
-                                  ?.seat_id ?? null,
-                              )}
-                            </strong>
-                          </div>
-                          <p className="fine">
-                            Collections due 5th–10th. Selecting a recipient
-                            changes their contribution from this month; it does
-                            not record a payout.
-                          </p>
-                          <div className="heading-actions">
-                            <button
-                              className="secondary"
-                              disabled={
-                                demo ||
-                                group.status !== "active" ||
-                                state.lifts.some((l) => l.month_id === month.id)
-                              }
-                              onClick={() => open("lift")}
-                            >
-                              Select recipient
-                            </button>
-                            <button
-                              className="primary"
-                              disabled={demo || group.status !== "active"}
-                              onClick={() => {
-                                setEntryKind("collection");
-                                open("entry");
-                              }}
-                            >
-                              <Plus size={16} />
-                              Record transaction
-                            </button>
-                          </div>
-                        </div>
-                      </section>
-                      <section className="panel">
-                        <div className="panel-heading">
-                          <h2>Seat collections</h2>
-                          <button
-                            className="text-button"
-                            disabled={
-                              demo ||
-                              group.status !== "draft" ||
-                              seats.length >= group.count
-                            }
-                            onClick={() => open("seat")}
-                          >
-                            <Plus size={15} />
-                            Add seat
-                          </button>
-                        </div>
-                        <div className="table-wrap">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Member</th>
-                                <th>Due</th>
-                                <th>Received</th>
-                                <th>Balance</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {seats.map((s) => (
-                                <tr key={s.id}>
-                                  <td>
-                                    {memberName(s.member_id)}
-                                    <small>Seat {s.number}</small>
-                                  </td>
-                                  <td>{money(due(state, s, month))}</td>
-                                  <td>{money(paid(state, s.id, month.id))}</td>
-                                  <td className="amount">
-                                    {money(
-                                      Math.max(
-                                        0,
-                                        due(state, s, month) -
-                                          paid(state, s.id, month.id),
-                                      ),
-                                    )}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                          {!seats.length && (
-                            <Empty text="Add members to fill this group's seats." />
-                          )}
-                        </div>
-                      </section>
-                    </>
-                  )}
-                  {group.status === "draft" && seats.length > 0 && (
-                    <section className="panel">
-                      <div className="panel-heading">
-                        <h2>Draft membership</h2>
-                      </div>
-                      <div className="member-chips">
-                        {seats.map((s) => (
-                          <div key={s.id}>
-                            <span>{seatName(s.id)}</span>
-                            <button
-                              className="text-button"
-                              disabled={demo || busy}
-                              onClick={async () => {
-                                if (locked.current) return;
-                                locked.current = true;
-                                setBusy(true);
-                                try {
-                                  await save("remove_seat", {
-                                    group_id: group.id,
-                                    seat_id: s.id,
-                                  });
-                                } catch (e) {
-                                  setError(errorText(e));
-                                } finally {
-                                  locked.current = false;
-                                  setBusy(false);
-                                }
-                              }}
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  )}
-                </div>
-              </div>
-              <section className="panel">
-                <div className="panel-heading">
-                  <h2>Group transaction history</h2>
-                </div>
-                {transactions(
-                  state.entries.filter((e) => e.group_id === group.id),
-                )}
-              </section>
-            </>
+            <GroupWorkspace
+              key={group.id}
+              state={state}
+              group={group}
+              monthId={monthId}
+              onMonthChange={setMonthId}
+              onBack={() => setSelected("")}
+              onOpen={open}
+              onRecord={() => {
+                setEntryKind("collection");
+                open("entry");
+              }}
+              onExport={exportEntries}
+              onRemoveSeat={removeSeat}
+              history={transactions(
+                state.entries.filter((e) => e.group_id === group.id),
+              )}
+              demo={demo}
+              busy={busy}
+            />
           )}
           {view === "members" && (
             <section className="panel">
@@ -1333,6 +1082,7 @@ export default function App() {
                       <th>Seats</th>
                       <th>Collections received</th>
                       <th>Overdue balance</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1375,6 +1125,19 @@ export default function App() {
                                   .filter((x) => x.seat.member_id === m.id)
                                   .reduce((s, x) => s + x.amount, 0),
                               )}
+                            </td>
+                            <td>
+                              <button
+                                className="text-button"
+                                aria-label={`Edit ${m.name}`}
+                                disabled={demo || busy}
+                                onClick={() => {
+                                  open("member");
+                                  setEditingMemberId(m.id);
+                                }}
+                              >
+                                Edit
+                              </button>
                             </td>
                           </tr>
                         );
@@ -1618,7 +1381,9 @@ export default function App() {
               {modal === "group"
                 ? "Create a chit group"
                 : modal === "member"
-                  ? "Add a member"
+                  ? editingMemberId
+                    ? "Edit member"
+                    : "Add a member"
                   : modal === "seat"
                     ? "Assign a seat"
                     : modal === "lift"
@@ -1648,7 +1413,10 @@ export default function App() {
             {error}
           </div>
         )}
-        <form onSubmit={submit}>
+        <form
+          key={modal === "member" ? (editingMemberId ?? "new-member") : modal}
+          onSubmit={submit}
+        >
           {modal === "member" && (
             <>
               <Label name="Full name">
@@ -1657,6 +1425,7 @@ export default function App() {
                   required
                   maxLength={120}
                   autoComplete="name"
+                  defaultValue={editingMember?.name ?? ""}
                 />
               </Label>
               <Label name="Phone number (optional)">
@@ -1665,6 +1434,7 @@ export default function App() {
                   type="tel"
                   maxLength={30}
                   autoComplete="tel"
+                  defaultValue={editingMember?.phone ?? ""}
                 />
               </Label>
               <p className="fine">
@@ -1965,7 +1735,9 @@ export default function App() {
                   ? "Activate group"
                   : modal === "complete"
                     ? "Complete group"
-                    : "Save record"}
+                    : modal === "member" && editingMemberId
+                      ? "Save changes"
+                      : "Save record"}
             </button>
           </div>
         </form>

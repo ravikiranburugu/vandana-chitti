@@ -116,15 +116,16 @@ beforeAll(async () => {
         [id(4), legacy, id(1)],
       );
     });
-  await db.exec(
-    readFileSync(
-      new URL(
-        "../supabase/migrations/20261228062433_staff_only_logins.sql",
-        import.meta.url,
+  for (const file of [
+    "20261228062433_staff_only_logins.sql",
+    "20261230174758_edit_member.sql",
+  ])
+    await db.exec(
+      readFileSync(
+        new URL(`../supabase/migrations/${file}`, import.meta.url),
+        "utf8",
       ),
-      "utf8",
-    ),
-  );
+    );
 }, 30000);
 afterAll(async () => {
   await db?.close();
@@ -303,5 +304,110 @@ describe("current staff-only database permissions", () => {
         )
       ).rows[0].access,
     ).toMatchObject({ role: "staff" });
+  });
+
+  it("edits contact information without changing seats, payments or Auth users and audits before/after", async () => {
+    await login(id(1));
+    const financialBefore = (
+      await db.query<{ state: Record<string, unknown[]> }>(
+        "select public.read_state() as state",
+      )
+    ).rows[0].state;
+    const request = crypto.randomUUID();
+    const payload = {
+      member_id: member,
+      name: "  Corrected Member  ",
+      phone: " 9123456789 ",
+    };
+    const run = () =>
+      db.query(
+        "select public.admin_command('update_member',$1::jsonb,$2::uuid)",
+        [JSON.stringify(payload), request],
+      );
+    await run();
+    await run();
+    expect(
+      (
+        await db.query("select name,phone from public.members where id=$1", [
+          member,
+        ])
+      ).rows,
+    ).toEqual([{ name: "Corrected Member", phone: "9123456789" }]);
+    const snapshot = (
+      await db.query<{ state: Record<string, unknown[]> }>(
+        "select public.read_state() as state",
+      )
+    ).rows[0].state;
+    for (const key of ["groups", "seats", "months", "lifts", "entries"])
+      expect(snapshot[key]).toEqual(financialBefore[key]);
+    await db.exec("reset role");
+    expect(
+      (await db.query("select count(*)::int as count from auth.users")).rows,
+    ).toEqual([{ count: 6 }]);
+    await login(id(1));
+    const audit = (
+      await db.query<{ details: unknown }>(
+        "select details from public.audit where action='member.update' and details->>'member_id'=$1",
+        [member],
+      )
+    ).rows;
+    expect(audit).toEqual([
+      {
+        details: {
+          member_id: member,
+          before: { name: "Existing Member", phone: "9876543210" },
+          after: { name: "Corrected Member", phone: "9123456789" },
+        },
+      },
+    ]);
+    await expect(
+      db.query(
+        "select public.admin_command('update_member',$1::jsonb,$2::uuid)",
+        [JSON.stringify({ ...payload, name: "Different" }), request],
+      ),
+    ).rejects.toThrow("Request identifier already used");
+    await login(id(2));
+    await command("update_member", {
+      member_id: member,
+      name: "Staff correction",
+      phone: "",
+    });
+    expect(
+      (await db.query("select phone from public.members where id=$1", [member]))
+        .rows,
+    ).toEqual([{ phone: "" }]);
+  });
+
+  it("rejects invalid member edits and stale/unauthorized access without recording a write", async () => {
+    await login(id(2));
+    const count = async () =>
+      (
+        await db.query(
+          "select count(*)::int as count from public.audit where action='member.update'",
+        )
+      ).rows[0];
+    const initial = await count();
+    for (const payload of [
+      { member_id: member, name: " ", phone: "" },
+      { member_id: member, name: "x".repeat(121), phone: "" },
+      { member_id: member, name: "Name", phone: "x".repeat(31) },
+      { member_id: id(99), name: "Name", phone: "" },
+    ])
+      await expect(command("update_member", payload)).rejects.toThrow();
+    expect(await count()).toEqual(initial);
+    for (const user of [id(3), id(4), id(6)]) {
+      await login(user);
+      await expect(
+        command("update_member", { member_id: member, name: "Forbidden" }),
+      ).rejects.toThrow("Business management access required");
+    }
+    await login(id(2));
+    await expect(
+      db.query("update public.members set name='Bypass' where id=$1", [member]),
+    ).rejects.toThrow();
+    await login(null, "anon");
+    await expect(
+      command("update_member", { member_id: member, name: "Anonymous" }),
+    ).rejects.toThrow();
   });
 });
