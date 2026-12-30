@@ -1,5 +1,15 @@
 # Verification and security review
 
+## Current UI update: larger, more readable text
+
+The frontend typography now uses a shared rem-based scale with an 18px base at the normal browser default. Form inputs/selectors render at 18px, navigation/table text at approximately 16px, and secondary labels at approximately 15px instead of the previous 8–12px styles. Headings and financial figures are enlarged too. Secondary text and empty-state text use darker colours. Mobile breakpoints use the same readable scale rather than restoring tiny text.
+
+The screen map and data/API contracts are unchanged. Existing shared fields, panels, tables and navigation use the updated stylesheet. Dashboard cards use two columns on ordinary desktops, four on wide screens and one on phones. Headers can wrap; the sidebar is wider and scrollable when necessary. On shorter screens the supplementary help box is omitted so account actions stay within reach. Table overflow stays inside the table region. These changes require no backend, SQL migration, new dependency or security exception.
+
+Verification passed: lint, TypeScript, production build, and all 17 existing form/planner UI tests across two files. No new tests were added for this CSS-only change. Unchanged database/business suites were not rerun. Chrome checks used the locally built app with Supabase disabled: login control size, desktop overview/planner, and phone overview/planner were inspected. At 1280×800 the sidebar fit its 800px height and its exit action was visible without scrolling. At a 390px phone viewport, page content/scroll widths were both 375px (scrollbar excluded), while the planner table scrolled internally at a readable 15.75px. No captured console errors were present. Temporary viewport overrides were reset and the preview server stopped.
+
+No hosted deployment or authenticated hosted UI check was performed. Publish the frontend through the existing Git UI/Cloudflare integration and review the larger text in the live staff workflow. This is a readability update, not a claim of formal accessibility conformance.
+
 ## Current change: staff-only logins
 
 Review scope: current frontend sign-in/role guards, staff account forms, the deployed-function source adapter/handler, and the additive migration `20261228062433_staff_only_logins.sql`. Members now require only business name/phone contact; there is no member portal or account creation/conversion UI. Existing administrator and staff access remains supported.
